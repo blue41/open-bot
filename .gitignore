@@ -1,0 +1,14 @@
+.venv/
+data/
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.DS_Store
+# Xcode
+apple/**/xcuserdata/
+apple/build/
+DerivedData/
+# Design reference screenshots (5 MB); the design source itself is kept
+design/uploads/

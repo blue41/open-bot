@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics><meta name="design_doc_mode" content="canvas"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"><style>body{margin:0;background:#0d0d0c;font-family:'Hanken Grotesk',system-ui,sans-serif;color:#ecebe8}a{color:oklch(0.8 0.12 75)}a:hover{color:oklch(0.88 0.1 75)}.dv-turn{padding:40px 44px 32px;border-bottom:1px solid rgba(255,255,255,.06);scroll-margin-top:16px}.dv-thd{display:flex;align-items:baseline;gap:10px;margin:0 0 8px}.dv-tid{font:600 10px 'JetBrains Mono',monospace;padding:3px 7px;background:#ecebe8;color:#111;border-radius:4px;text-decoration:none}.dv-tname{font:600 14px/1.2 'Hanken Grotesk',sans-serif;color:#ecebe8}.dv-opts{display:flex;flex-wrap:wrap;gap:40px;align-items:flex-start}.dv-opt{flex:none;display:flex;flex-direction:column;gap:10px;scroll-margin-top:16px}.dv-oid{font:600 10.5px 'JetBrains Mono',monospace;padding:3px 7px;background:rgba(255,255,255,.1);color:#ecebe8;border-radius:5px;text-decoration:none}.dv-olabel{display:flex;align-items:baseline;gap:8px;font:400 12px/1.3 'Hanken Grotesk',sans-serif;color:#a19d97}.dv-card{max-width:100%;border:1px solid rgba(255,255,255,.08);border-radius:12px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.5)}.dv-opt:target .dv-oid{background:oklch(0.8 0.12 75);color:#111}.dv-next{margin:26px 0 0;font:12.5px/1.5 'Hanken Grotesk',sans-serif;color:#a19d97}</style></helmet>
+<section class="dv-turn" id="t2">
+<div class="dv-thd"><a class="dv-tid" href="#t2">2</a><span class="dv-tname">Bots + Groups only. Built on your current Open Bot structure</span></div>
+<p style="margin:0 0 28px;max-width:860px;font-size:13.5px;line-height:1.6;color:#a19d97;text-wrap:pretty">No threads. The sidebar holds <strong style="color:#ecebe8;font-weight:600">Bots</strong> (Commander pinned, specialists below) and <strong style="color:#ecebe8;font-weight:600">Groups</strong>. Each bot has one continuous chat, and older sessions fold into an "Earlier" row instead of stacked cards. Avatars are square monogram tiles instead of round purple circles. Tool calls and reasoning stay collapsed until you open them. Click bots and groups to switch, and try the autonomy control.</p>
+<div class="dv-opts">
+
+<div class="dv-opt" id="2a"><div class="dv-olabel"><a class="dv-oid" href="#2a">2a</a>Inline: tool steps and reasoning fold into each reply</div>
+<div class="dv-card" style="width:1180px;height:800px;background:#151413;display:grid;grid-template-columns:268px minmax(0,1fr)">
+  <aside style="background:#111110;border-right:1px solid rgba(255,255,255,.06);display:flex;flex-direction:column;min-height:0">
+    <div style="display:flex;align-items:center;gap:10px;padding:18px 18px 16px"><div style="width:8px;height:8px;border-radius:50%;background:oklch(0.8 0.13 155)"></div><span style="font-weight:700;font-size:15px;letter-spacing:-.01em">Open Bot</span><span style="margin-left:auto;font:500 10.5px 'JetBrains Mono',monospace;color:#75716b">⌘K</span></div>
+    <div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:2px;padding:0 8px">
+      <div style="display:flex;align-items:center;padding:4px 10px 6px;font:500 10.5px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#75716b"><span>BOTS</span><span style="margin-left:auto;width:20px;height:20px;border-radius:5px;display:grid;place-items:center;font-size:14px;color:#a19d97;cursor:pointer" style-hover="background:#24221f">+</span></div>
+      <sc-for list="{{ aBotRows }}" as="b" hint-placeholder-count="5">
+        <div onClick="{{ b.select }}" style="display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;cursor:pointer;background:{{ b.bg }};border:1px solid {{ b.bd }}" style-hover="background:#1c1b19">
+          <div style="width:28px;height:28px;flex:none;border-radius:7px;display:grid;place-items:center;font:500 10.5px 'JetBrains Mono',monospace;background:{{ b.mbg }};color:{{ b.mfg }}">{{ b.mono }}</div>
+          <div style="display:flex;flex-direction:column;min-width:0;gap:1px">
+            <div style="display:flex;align-items:center;gap:6px"><span style="font-size:13.5px;color:#ecebe8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ b.name }}</span><sc-if value="{{ b.main }}" hint-placeholder-val="{{ false }}"><span style="font:500 9.5px 'JetBrains Mono',monospace;padding:1px 5px;border-radius:4px;background:#24221f;color:#a19d97">MAIN</span></sc-if></div>
+            <div style="display:flex;align-items:center;gap:6px;min-width:0"><div style="width:6px;height:6px;flex:none;border-radius:50%;background:{{ b.statusColor }}"></div><span style="font-size:11.5px;color:#8e8a84;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ b.status }}</span></div>
+          </div>
+        </div>
+      </sc-for>
+      <div style="display:flex;align-items:center;padding:18px 10px 6px;font:500 10.5px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#75716b"><span>GROUPS</span><span style="margin-left:auto;width:20px;height:20px;border-radius:5px;display:grid;place-items:center;font-size:14px;color:#a19d97;cursor:pointer" style-hover="background:#24221f">+</span></div>
+      <sc-for list="{{ aGroupRows }}" as="g" hint-placeholder-count="2">
+        <div onClick="{{ g.select }}" style="display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;cursor:pointer;background:{{ g.bg }};border:1px solid {{ g.bd }}" style-hover="background:#1c1b19">
+          <div style="width:28px;height:28px;flex:none;display:grid;grid-template-columns:1fr 1fr;gap:2px">
+            <sc-for list="{{ g.tiles }}" as="t" hint-placeholder-count="2"><div style="border-radius:3px;display:grid;place-items:center;font:500 6.5px 'JetBrains Mono',monospace;background:{{ t.mbg }};color:{{ t.mfg }};min-height:13px">{{ t.mono }}</div></sc-for>
+          </div>
+          <div style="display:flex;flex-direction:column;min-width:0;gap:1px"><span style="font-size:13.5px;color:#ecebe8">{{ g.name }}</span><span style="font-size:11.5px;color:#8e8a84;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ g.last }}</span></div>
+        </div>
+      </sc-for>
+    </div>
+    <div style="padding:12px 16px;border-top:1px solid rgba(255,255,255,.06);display:flex;align-items:center;gap:8px;font:400 11.5px 'JetBrains Mono',monospace;color:#8e8a84"><div style="width:6px;height:6px;border-radius:50%;background:oklch(0.8 0.13 155)"></div><span>claude-opus-5-5</span><span style="margin-left:auto;color:#5d5a55">auth ok</span></div>
+  </aside>
+  <main style="display:flex;flex-direction:column;min-width:0;min-height:0">
+    <header style="display:flex;align-items:center;gap:14px;padding:16px 28px;border-bottom:1px solid rgba(255,255,255,.06)">
+      <sc-if value="{{ aIsBot }}" hint-placeholder-val="{{ true }}"><div style="width:38px;height:38px;flex:none;border-radius:9px;display:grid;place-items:center;font:500 13px 'JetBrains Mono',monospace;background:{{ aHead.mbg }};color:{{ aHead.mfg }}">{{ aHead.mono }}</div></sc-if>
+      <sc-if value="{{ aIsGroup }}" hint-placeholder-val="{{ false }}"><div style="display:flex"><sc-for list="{{ aMembers }}" as="t" hint-placeholder-count="2"><div style="width:30px;height:30px;margin-right:-6px;border-radius:8px;border:2px solid #151413;display:grid;place-items:center;font:500 10px 'JetBrains Mono',monospace;background:{{ t.mbg }};color:{{ t.mfg }}">{{ t.mono }}</div></sc-for></div></sc-if>
+      <div style="display:flex;flex-direction:column;gap:3px;min-width:0;margin-left:4px">
+        <span style="font-size:17px;font-weight:600;letter-spacing:-.01em">{{ aHead.name }}</span>
+        <span style="font-size:12.5px;color:#8e8a84;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:520px">{{ aHead.role }}</span>
+      </div>
+      <div style="margin-left:auto;display:flex;align-items:center;gap:10px">
+        <span style="font:500 10px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#75716b">AUTONOMY</span>
+        <div style="display:flex;gap:2px;padding:3px;border-radius:9px;background:#1c1b19;border:1px solid rgba(255,255,255,.06)">
+          <sc-for list="{{ aAutos }}" as="o" hint-placeholder-count="3"><div onClick="{{ o.set }}" style="padding:5px 10px;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;background:{{ o.bg }};color:{{ o.fg }}">{{ o.label }}</div></sc-for>
+        </div>
+      </div>
+    </header>
+    <div style="flex:1;overflow:auto;padding:26px 0 20px">
+      <div style="max-width:680px;margin:0 auto;padding:0 28px;display:flex;flex-direction:column;gap:24px">
+        <sc-for list="{{ aMsgs }}" as="m" hint-placeholder-count="3">
+          <sc-if value="{{ m.isEarlier }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <span style="font:500 10.5px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#75716b">EARLIER</span>
+              <div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ m.items }}" as="it" hint-placeholder-count="2"><div style="display:flex;gap:8px;align-items:baseline;padding:6px 10px;border-radius:7px;border:1px solid rgba(255,255,255,.07);font-size:12.5px;color:#a19d97;cursor:pointer" style-hover="background:#1c1b19"><span>{{ it.title }}</span><span style="font:400 10.5px 'JetBrains Mono',monospace;color:#5d5a55">{{ it.time }}</span></div></sc-for></div>
+            </div>
+          </sc-if>
+          <sc-if value="{{ m.isHandoff }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex;align-items:center;gap:10px;font-size:12px;color:#8e8a84"><div style="flex:1;height:1px;background:rgba(255,255,255,.07)"></div><span>{{ m.text }}</span><div style="flex:1;height:1px;background:rgba(255,255,255,.07)"></div></div>
+          </sc-if>
+          <sc-if value="{{ m.isUser }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex;flex-direction:column;gap:6px;padding-left:18%">
+              <span style="align-self:flex-end;font:400 10.5px 'JetBrains Mono',monospace;color:#5d5a55">YOU · {{ m.time }}</span>
+              <div style="align-self:flex-end;font-size:15px;line-height:1.5;color:#ecebe8;padding:10px 14px;border-radius:10px;background:#24221f;border:1px solid rgba(255,255,255,.05)">{{ m.text }}</div>
+            </div>
+          </sc-if>
+          <sc-if value="{{ m.isBot }}" hint-placeholder-val="{{ true }}">
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;align-items:center;gap:8px"><div style="width:20px;height:20px;border-radius:5px;display:grid;place-items:center;font:500 8.5px 'JetBrains Mono',monospace;background:{{ m.b.mbg }};color:{{ m.b.mfg }}">{{ m.b.mono }}</div><span style="font-size:13px;font-weight:600">{{ m.b.name }}</span><span style="font:400 10.5px 'JetBrains Mono',monospace;color:#5d5a55">{{ m.time }}</span></div>
+              <sc-if value="{{ m.hasThinking }}" hint-placeholder-val="{{ false }}">
+                <div style="display:flex;flex-direction:column;gap:6px">
+                  <span onClick="{{ m.toggleThink }}" style="align-self:flex-start;font-size:12px;color:#8e8a84;cursor:pointer" style-hover="color:#ecebe8">◇ {{ m.thinkLabel }}</span>
+                  <sc-if value="{{ m.thinkOpen }}" hint-placeholder-val="{{ false }}"><p style="margin:0;padding-left:14px;border-left:1px solid rgba(255,255,255,.1);font-size:13.5px;line-height:1.55;color:#8e8a84;text-wrap:pretty">{{ m.thinking }}</p></sc-if>
+                </div>
+              </sc-if>
+              <sc-if value="{{ m.hasSteps }}" hint-placeholder-val="{{ false }}">
+                <div style="border-radius:9px;border:1px solid rgba(255,255,255,.07);background:#181716;overflow:hidden">
+                  <div onClick="{{ m.toggleSteps }}" style="display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer;font-size:12.5px;color:#a19d97" style-hover="background:#1e1d1b"><span style="color:oklch(0.8 0.13 155)">✓</span><span>{{ m.stepsSummary }}</span><span style="margin-left:auto;font:400 10.5px 'JetBrains Mono',monospace;color:#5d5a55">details</span></div>
+                  <sc-if value="{{ m.stepsOpen }}" hint-placeholder-val="{{ false }}">
+                    <div style="border-top:1px solid rgba(255,255,255,.06);padding:6px 0">
+                      <sc-for list="{{ m.steps }}" as="s" hint-placeholder-count="2"><div style="display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:10px;padding:5px 12px;font:400 12px 'JetBrains Mono',monospace;align-items:baseline"><span style="color:oklch(0.82 0.11 75)">{{ s.tool }}</span><span style="color:#d9d7d3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ s.arg }}</span><span style="color:#75716b">{{ s.res }}</span></div></sc-for>
+                    </div>
+                  </sc-if>
+                </div>
+              </sc-if>
+              <p style="margin:0;font-size:15.5px;line-height:1.62;color:#d9d7d3;text-wrap:pretty">{{ m.text }}</p>
+            </div>
+          </sc-if>
+        </sc-for>
+      </div>
+    </div>
+    <div style="padding:0 28px 22px">
+      <div style="max-width:680px;margin:0 auto;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:#1a1918;padding:12px 12px 10px 14px;display:flex;flex-direction:column;gap:10px">
+        <span style="font-size:14px;color:#75716b">{{ aPlaceholder }}</span>
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:#8e8a84"><span style="padding:3px 8px;border-radius:5px;background:#24221f">+ File</span><span style="padding:3px 8px;border-radius:5px;background:#24221f">{{ aCurAuto }}</span><span style="margin-left:auto;font:500 10.5px 'JetBrains Mono',monospace">⇧↵ new line</span><div style="padding:6px 12px;border-radius:7px;background:#ecebe8;color:#141312;font-size:12.5px;font-weight:600;cursor:pointer">Send</div></div>
+      </div>
+    </div>
+  </main>
+</div></div>
+
+<div class="dv-opt" id="2b"><div class="dv-olabel"><a class="dv-oid" href="#2b">2b</a>Split: clean chat in the middle, an Activity panel shows what the bot actually ran</div>
+<div class="dv-card" style="width:1280px;height:800px;background:#151413;display:grid;grid-template-columns:288px minmax(0,1fr) 300px">
+  <aside style="background:#111110;border-right:1px solid rgba(255,255,255,.06);display:flex;flex-direction:column;min-height:0">
+    <div style="display:flex;align-items:center;gap:10px;padding:18px 18px 16px"><div style="width:20px;height:20px;border-radius:50%;border:5px solid #ecebe8;box-sizing:border-box"></div><span style="font-weight:700;font-size:15px">Open Bot</span></div>
+    <div style="flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:0 12px">
+      <div onClick="{{ bMainBot.select }}" style="padding:14px;border-radius:12px;background:{{ bMainBot.bg }};border:1px solid rgba(255,255,255,.08);display:flex;flex-direction:column;gap:10px;cursor:pointer" style-hover="background:#1c1b19">
+        <div style="display:flex;align-items:center;gap:10px"><div style="width:34px;height:34px;border-radius:8px;display:grid;place-items:center;font:500 12px 'JetBrains Mono',monospace;background:{{ bMainBot.mbg }};color:{{ bMainBot.mfg }}">{{ bMainBot.mono }}</div><div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:14.5px;font-weight:600">{{ bMainBot.name }}</span><span style="font-size:11.5px;color:#8e8a84">Main · routes to specialists</span></div></div>
+        <div style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:#d9d7d3"><div style="width:6px;height:6px;border-radius:50%;background:{{ bMainBot.statusColor }}"></div><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ bMainBot.last }}</span></div>
+      </div>
+      <div style="display:flex;align-items:center;padding:14px 6px 4px;font:500 10.5px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#75716b"><span>SPECIALISTS</span><span style="margin-left:auto;font-size:14px;color:#a19d97;cursor:pointer">+</span></div>
+      <sc-for list="{{ bSpecRows }}" as="b" hint-placeholder-count="4">
+        <div onClick="{{ b.select }}" style="display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:8px;border-radius:9px;cursor:pointer;background:{{ b.bg }};border:1px solid {{ b.bd }}" style-hover="background:#1c1b19">
+          <div style="width:28px;height:28px;border-radius:7px;display:grid;place-items:center;font:500 10px 'JetBrains Mono',monospace;background:{{ b.mbg }};color:{{ b.mfg }}">{{ b.mono }}</div>
+          <div style="display:flex;flex-direction:column;gap:2px;min-width:0">
+            <div style="display:flex;align-items:baseline;gap:6px"><span style="font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ b.name }}</span><span style="margin-left:auto;flex:none;font-size:11px;color:{{ b.statusColor }}">{{ b.status }}</span></div>
+            <span style="font-size:12px;color:#8e8a84;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ b.last }}</span>
+          </div>
+        </div>
+      </sc-for>
+      <div style="display:flex;align-items:center;padding:14px 6px 4px;font:500 10.5px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#75716b"><span>GROUPS</span><span style="margin-left:auto;font-size:14px;color:#a19d97;cursor:pointer">+</span></div>
+      <sc-for list="{{ bGroupRows }}" as="g" hint-placeholder-count="2">
+        <div onClick="{{ g.select }}" style="display:flex;flex-direction:column;gap:6px;padding:9px 10px;border-radius:9px;cursor:pointer;background:{{ g.bg }};border:1px solid {{ g.bd }}" style-hover="background:#1c1b19">
+          <div style="display:flex;align-items:center;gap:8px"><span style="font-size:13.5px">{{ g.name }}</span><div style="margin-left:auto;display:flex"><sc-for list="{{ g.tiles }}" as="t" hint-placeholder-count="2"><div style="width:18px;height:18px;margin-left:-4px;border-radius:5px;border:2px solid #111110;display:grid;place-items:center;font:500 7px 'JetBrains Mono',monospace;background:{{ t.mbg }};color:{{ t.mfg }}">{{ t.mono }}</div></sc-for></div></div>
+          <span style="font-size:12px;color:#8e8a84;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ g.last }}</span>
+        </div>
+      </sc-for>
+    </div>
+  </aside>
+  <main style="display:flex;flex-direction:column;min-width:0;min-height:0">
+    <header style="display:flex;align-items:center;gap:12px;padding:18px 28px;border-bottom:1px solid rgba(255,255,255,.06)">
+      <span style="font-size:18px;font-weight:600;letter-spacing:-.01em">{{ bHead.name }}</span>
+      <sc-if value="{{ bIsGroup }}" hint-placeholder-val="{{ false }}"><span style="font-size:12.5px;color:#8e8a84">{{ bHead.role }}</span></sc-if>
+      <div style="margin-left:auto;display:flex;gap:2px;padding:3px;border-radius:9px;background:#1c1b19;border:1px solid rgba(255,255,255,.06)">
+        <sc-for list="{{ bAutos }}" as="o" hint-placeholder-count="3"><div onClick="{{ o.set }}" style="padding:5px 10px;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;background:{{ o.bg }};color:{{ o.fg }}">{{ o.label }}</div></sc-for>
+      </div>
+    </header>
+    <div style="flex:1;overflow:auto;padding:28px 0 20px">
+      <div style="max-width:620px;margin:0 auto;padding:0 28px;display:flex;flex-direction:column;gap:22px">
+        <sc-for list="{{ bMsgs }}" as="m" hint-placeholder-count="3">
+          <sc-if value="{{ m.isEarlier }}" hint-placeholder-val="{{ false }}"><div style="font-size:12.5px;color:#75716b;text-align:center">2 earlier conversations · <span style="color:#a19d97;text-decoration:underline;cursor:pointer">show</span></div></sc-if>
+          <sc-if value="{{ m.isHandoff }}" hint-placeholder-val="{{ false }}"><div style="align-self:center;font-size:12px;color:#a19d97;padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.08)">↳ {{ m.text }}</div></sc-if>
+          <sc-if value="{{ m.isUser }}" hint-placeholder-val="{{ false }}"><p style="margin:0;font-size:19px;line-height:1.38;font-weight:500;letter-spacing:-.01em;color:#ecebe8;text-wrap:pretty">{{ m.text }}</p></sc-if>
+          <sc-if value="{{ m.isBot }}" hint-placeholder-val="{{ true }}">
+            <div style="display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px">
+              <div style="width:24px;height:24px;border-radius:6px;display:grid;place-items:center;font:500 9px 'JetBrains Mono',monospace;background:{{ m.b.mbg }};color:{{ m.b.mfg }}">{{ m.b.mono }}</div>
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <div style="display:flex;align-items:baseline;gap:8px"><span style="font-size:13px;font-weight:600">{{ m.b.name }}</span><span style="font:400 10.5px 'JetBrains Mono',monospace;color:#5d5a55">{{ m.time }}</span><sc-if value="{{ m.hasSteps }}" hint-placeholder-val="{{ false }}"><span style="font-size:11.5px;color:oklch(0.82 0.11 75)">· {{ m.stepsSummary }} →</span></sc-if></div>
+                <p style="margin:0;font-size:15.5px;line-height:1.62;color:#d9d7d3;text-wrap:pretty">{{ m.text }}</p>
+              </div>
+            </div>
+          </sc-if>
+        </sc-for>
+      </div>
+    </div>
+    <div style="padding:0 28px 22px"><div style="max-width:620px;margin:0 auto;display:flex;align-items:center;gap:10px;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:#1a1918;padding:10px 10px 10px 16px"><span style="font-size:14px;color:#75716b">{{ bPlaceholder }}</span><div style="margin-left:auto;padding:7px 14px;border-radius:8px;background:#ecebe8;color:#141312;font-size:13px;font-weight:600">Send</div></div></div>
+  </main>
+  <aside style="border-left:1px solid rgba(255,255,255,.06);background:#121211;padding:20px 18px;display:flex;flex-direction:column;gap:22px;overflow:auto">
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <span style="font:500 10.5px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#75716b">ABOUT</span>
+      <p style="margin:0;font-size:13px;line-height:1.5;color:#a19d97;text-wrap:pretty">{{ bHead.role }}</p>
+      <sc-if value="{{ bIsGroup }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:6px;margin-top:4px"><sc-for list="{{ bMembers }}" as="t" hint-placeholder-count="2"><div style="display:flex;align-items:center;gap:8px;font-size:13px"><div style="width:20px;height:20px;border-radius:5px;display:grid;place-items:center;font:500 8px 'JetBrains Mono',monospace;background:{{ t.mbg }};color:{{ t.mfg }}">{{ t.mono }}</div><span>{{ t.name }}</span><span style="margin-left:auto;font-size:11px;color:{{ t.statusColor }}">{{ t.status }}</span></div></sc-for></div></sc-if>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:4px">
+      <span style="font:500 10.5px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#75716b;margin-bottom:6px">ACTIVITY</span>
+      <sc-if value="{{ bNoActivity }}" hint-placeholder-val="{{ false }}"><span style="font-size:12.5px;color:#75716b">No tools used in this chat yet.</span></sc-if>
+      <sc-if value="{{ bHasActivity }}" hint-placeholder-val="{{ true }}">
+        <sc-for list="{{ bActivity }}" as="s" hint-placeholder-count="3">
+          <div style="display:grid;grid-template-columns:10px minmax(0,1fr);gap:10px;padding:6px 0">
+            <div style="width:7px;height:7px;margin-top:5px;border-radius:50%;background:oklch(0.8 0.13 155)"></div>
+            <div style="display:flex;flex-direction:column;gap:3px;min-width:0">
+              <div style="display:flex;gap:8px;font:400 11.5px 'JetBrains Mono',monospace"><span style="color:oklch(0.82 0.11 75)">{{ s.tool }}</span><span style="margin-left:auto;color:#5d5a55">{{ s.t }}</span></div>
+              <span style="font:400 12px/1.45 'JetBrains Mono',monospace;color:#d9d7d3;word-break:break-all">{{ s.arg }}</span>
+              <span style="font-size:11.5px;color:#75716b">{{ s.who }} · {{ s.res }}</span>
+            </div>
+          </div>
+        </sc-for>
+      </sc-if>
+    </div>
+    <div style="margin-top:auto;display:flex;align-items:center;gap:8px;font:400 11.5px 'JetBrains Mono',monospace;color:#8e8a84"><div style="width:6px;height:6px;border-radius:50%;background:oklch(0.8 0.13 155)"></div><span>claude-opus-5-5</span><span style="margin-left:auto;color:#5d5a55">auth ok</span></div>
+  </aside>
+</div></div>
+
+</div>
+<p class="dv-next">Try next: "go with <a class="dv-oid" href="#2a">2a</a> but use the Commander card from <a class="dv-oid" href="#2b">2b</a>" · "show the empty state with no specialists or groups yet" · "design the add-specialist and new-group flows"</p>
+</section>
+<section class="dv-turn" id="t1">
+<div class="dv-thd"><a class="dv-tid" href="#t1">1</a><span class="dv-tname">Shadow: three ways to stop looking like a chat server</span></div>
+<p style="margin:0 0 28px;max-width:860px;font-size:13.5px;line-height:1.6;color:#a19d97;text-wrap:pretty">It reads as Discord because of blob avatars in a list, grey bubbles and a three-pane server layout. These options treat agents as <strong style="color:#ecebe8;font-weight:600">workers with status</strong>, not contacts, and split <strong style="color:#ecebe8;font-weight:600">threads (the work)</strong> from <strong style="color:#ecebe8;font-weight:600">agents (who does it)</strong>. Content comes from your screenshot. I couldn't read the codebase, so routines and watch data are assumed. Click around: each option has live states.</p>
+<div class="dv-opts">
+
+<div class="dv-opt" id="1a"><div class="dv-olabel"><a class="dv-oid" href="#1a">1a</a>Workbench: document thread, agent roster with live status, "Watching" rail</div>
+<div class="dv-card" style="width:1280px;height:820px;background:#151413;display:grid;grid-template-columns:252px minmax(0,1fr) 300px">
+  <aside style="background:#111110;border-right:1px solid rgba(255,255,255,.06);display:flex;flex-direction:column;min-height:0">
+    <div style="display:flex;align-items:center;gap:10px;padding:18px 18px 14px">
+      <div style="width:22px;height:22px;border-radius:6px;background:#ecebe8"></div>
+      <span style="font-weight:700;font-size:15px;letter-spacing:-.01em">Shadow</span>
+      <span style="margin-left:auto;font:500 10.5px 'JetBrains Mono',monospace;color:#75716b">You</span>
+    </div>
+    <div style="margin:0 12px 14px;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:#1c1b19;border:1px solid rgba(255,255,255,.06);font-size:13px;color:#75716b">
+      <span>Search or jump to…</span><span style="margin-left:auto;font:500 10.5px 'JetBrains Mono',monospace">⌘K</span>
+    </div>
+    <div style="padding:6px 18px 6px;display:flex;align-items:center;font:500 10.5px 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:#75716b"><span>Threads</span><span style="margin-left:auto;font-size:14px;color:#a19d97;cursor:pointer">+</span></div>
+    <div style="display:flex;flex-direction:column;gap:1px;padding:0 8px">
+      <sc-for list="{{ threadsA }}" as="t" hint-placeholder-count="4">
+        <div onClick="{{ t.select }}" style="display:flex;flex-direction:column;gap:3px;padding:8px 10px;border-radius:7px;cursor:pointer;background:{{ t.bg }}" style-hover="background:#1c1b19">
+          <div style="display:flex;align-items:center;gap:8px"><span style="font-size:13.5px;font-weight:500;color:#ecebe8">{{ t.title }}</span><span style="margin-left:auto;font:400 10.5px 'JetBrains Mono',monospace;color:#75716b">{{ t.time }}</span></div>
+          <div style="font-size:12px;color:#8e8a84;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ t.who }}</div>
+        </div>
+      </sc-for>
+    </div>
+    <div style="padding:18px 18px 6px;font:500 10.5px 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:#75716b">Agents</div>
+    <div style="display:flex;flex-direction:column;gap:1px;padding:0 8px;overflow:auto;min-height:0">
+      <sc-for list="{{ agents }}" as="a" hint-placeholder-count="6">
+        <div style="display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:7px;cursor:pointer" style-hover="background:#1c1b19">
+          <div style="width:26px;height:26px;border-radius:6px;display:grid;place-items:center;font:500 10.5px 'JetBrains Mono',monospace;background:{{ a.mbg }};color:{{ a.mfg }}">{{ a.mono }}</div>
+          <div style="display:flex;flex-direction:column;min-width:0">
+            <span style="font-size:13px;color:#d9d7d3">{{ a.name }}</span>
+            <span style="font-size:11.5px;color:{{ a.statusColor }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ a.status }}</span>
+          </div>
+        </div>
+      </sc-for>
+    </div>
+    <div style="margin-top:auto;padding:12px;border-top:1px solid rgba(255,255,255,.06);display:flex;gap:8px">
+      <div style="flex:1;padding:8px 10px;border-radius:7px;border:1px dashed rgba(255,255,255,.14);font-size:12.5px;color:#a19d97;cursor:pointer">Connect apps · 3 linked</div>
+    </div>
+  </aside>
+  <main style="display:flex;flex-direction:column;min-width:0;min-height:0">
+    <header style="display:flex;align-items:center;gap:14px;padding:16px 28px;border-bottom:1px solid rgba(255,255,255,.06)">
+      <div style="display:flex;flex-direction:column;gap:2px">
+        <span style="font-size:17px;font-weight:600;letter-spacing:-.01em">{{ activeTitleA }}</span>
+        <span style="font-size:12px;color:#8e8a84">Led by Commander · Travel Desk Agent helping</span>
+      </div>
+      <div style="margin-left:auto;display:flex;gap:8px">
+        <div style="padding:6px 11px;border-radius:7px;border:1px solid rgba(255,255,255,.1);font-size:12.5px;color:#d9d7d3;cursor:pointer">Share</div>
+        <div style="padding:6px 11px;border-radius:7px;border:1px solid rgba(255,255,255,.1);font-size:12.5px;color:#d9d7d3;cursor:pointer">Make routine</div>
+      </div>
+    </header>
+    <div style="flex:1;overflow:auto;padding:28px 0 20px">
+      <div style="max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:26px;padding:0 28px">
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <span style="font:400 10.5px 'JetBrains Mono',monospace;color:#75716b">YOU · 8:34 PM</span>
+          <p style="margin:0;font-size:20px;line-height:1.35;font-weight:500;letter-spacing:-.01em;color:#ecebe8">How are the Vancouver to Calgary flights?</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;font-size:12px;color:#8e8a84">
+          <div style="flex:1;height:1px;background:rgba(255,255,255,.07)"></div>
+          <span>Commander asked <span style="color:oklch(0.82 0.11 75)">Travel Desk Agent</span> to recheck fares · 8:35</span>
+          <div style="flex:1;height:1px;background:rgba(255,255,255,.07)"></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div style="display:flex;align-items:center;gap:8px"><div style="width:18px;height:18px;border-radius:5px;display:grid;place-items:center;font:500 9px 'JetBrains Mono',monospace;background:oklch(0.32 0.04 250);color:oklch(0.86 0.08 250)">CM</div><span style="font-size:13px;font-weight:600">Commander</span><span style="font:400 10.5px 'JetBrains Mono',monospace;color:#75716b">8:37 PM</span></div>
+          <p style="margin:0;font-size:15.5px;line-height:1.62;color:#d9d7d3;text-wrap:pretty">They're barely moving. XY212 went up about $6. Adding XY152 home on Tue Nov 10, the cheapest Calgary route works out to <strong style="color:#ecebe8">$413 Basic</strong>.</p>
+          <div style="border:1px solid rgba(255,255,255,.08);border-radius:10px;overflow:hidden;background:#1a1918">
+            <div style="display:grid;grid-template-columns:1.1fr 1.4fr .8fr .8fr;padding:9px 14px;font:500 10.5px 'JetBrains Mono',monospace;letter-spacing:.05em;color:#75716b;border-bottom:1px solid rgba(255,255,255,.06)"><span>FLIGHT</span><span>WHEN</span><span>BASIC</span><span>CHANGE</span></div>
+            <sc-for list="{{ fares }}" as="f" hint-placeholder-count="3">
+              <div style="display:grid;grid-template-columns:1.1fr 1.4fr .8fr .8fr;padding:10px 14px;font-size:13.5px;border-bottom:1px solid rgba(255,255,255,.05);align-items:center">
+                <span style="font-family:'JetBrains Mono',monospace;font-size:12.5px">{{ f.code }}</span><span style="color:#a19d97">{{ f.when }}</span><span>{{ f.price }}</span><span style="color:{{ f.deltaColor }};font-family:'JetBrains Mono',monospace;font-size:12px">{{ f.delta }}</span>
+              </div>
+            </sc-for>
+            <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:#1e1d1b">
+              <span style="font-size:13px;color:#a19d97">XY212 + XY152 round trip</span><span style="margin-left:auto;font-weight:600">$413</span>
+              <div style="padding:5px 10px;border-radius:6px;background:#ecebe8;color:#141312;font-size:12.5px;font-weight:600;cursor:pointer">Hold this</div>
+            </div>
+          </div>
+          <p style="margin:0;font-size:15.5px;line-height:1.62;color:#d9d7d3;text-wrap:pretty">Your backup XY112 is out. Cheap fares sold out and Standard went from $269 to $459. You have until <strong style="color:#ecebe8">Friday night (Oct 9)</strong> to choose between Calgary and flying straight home.</p>
+        </div>
+      </div>
+    </div>
+    <div style="padding:0 28px 22px">
+      <div style="max-width:640px;margin:0 auto;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:#1a1918;padding:12px 14px;display:flex;flex-direction:column;gap:10px">
+        <span style="font-size:14px;color:#75716b">Reply, or @ an agent to pull them in…</span>
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:#8e8a84">
+          <span style="padding:3px 8px;border-radius:5px;background:#24221f">@Commander</span><span style="padding:3px 8px;border-radius:5px;background:#24221f">+ File</span><span style="margin-left:auto;font:500 10.5px 'JetBrains Mono',monospace">↵ send</span>
+        </div>
+      </div>
+    </div>
+  </main>
+  <aside style="border-left:1px solid rgba(255,255,255,.06);background:#121211;padding:20px 18px;display:flex;flex-direction:column;gap:22px;overflow:auto">
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span style="font:500 10.5px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#75716b">DECISION DUE</span>
+      <div style="padding:14px;border-radius:10px;background:oklch(0.26 0.04 75);display:flex;flex-direction:column;gap:6px">
+        <span style="font-size:24px;font-weight:600;letter-spacing:-.02em;color:oklch(0.9 0.09 75)">2 days</span>
+        <span style="font-size:13px;line-height:1.45;color:oklch(0.88 0.05 75)">Calgary detour or straight home. Deadline Fri Oct 9, 11:59 PM.</span>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span style="font:500 10.5px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#75716b">WATCHING</span>
+      <sc-for list="{{ watches }}" as="w" hint-placeholder-count="3">
+        <div style="display:flex;flex-direction:column;gap:7px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.05)">
+          <div style="display:flex;align-items:baseline"><span style="font-size:13px">{{ w.label }}</span><span style="margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:12.5px">{{ w.price }}</span></div>
+          <div style="display:flex;align-items:flex-end;gap:3px;height:22px">
+            <sc-for list="{{ w.bars }}" as="b" hint-placeholder-count="10"><div style="flex:1;border-radius:2px;background:{{ b.c }};height:{{ b.h }}"></div></sc-for>
+          </div>
+        </div>
+      </sc-for>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span style="font:500 10.5px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#75716b">ROUTINES ON THIS THREAD</span>
+      <div style="display:flex;flex-direction:column;gap:8px;font-size:13px">
+        <div style="display:flex;gap:10px"><span style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:#a19d97;width:52px">8:30 PM</span><span>Fare check, daily</span></div>
+        <div style="display:flex;gap:10px"><span style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:#a19d97;width:52px">Fri 6 PM</span><span>Nudge me to decide</span></div>
+      </div>
+    </div>
+  </aside>
+</div></div>
+
+<div class="dv-opt" id="1b"><div class="dv-olabel"><a class="dv-oid" href="#1b">1b</a>Briefing: home is what changed while you were away; chat is a side sheet</div>
+<div class="dv-card" style="width:1280px;height:820px;background:#151413;display:flex;flex-direction:column">
+  <header style="display:flex;align-items:center;gap:24px;padding:14px 28px;border-bottom:1px solid rgba(255,255,255,.06)">
+    <div style="display:flex;align-items:center;gap:10px"><div style="width:20px;height:20px;border-radius:50%;border:5px solid #ecebe8;box-sizing:border-box"></div><span style="font-weight:700;font-size:15px">Shadow</span></div>
+    <nav style="display:flex;gap:4px;font-size:13.5px">
+      <span style="padding:6px 12px;border-radius:7px;background:#24221f;color:#ecebe8">Briefing</span><span style="padding:6px 12px;color:#a19d97">Threads</span><span style="padding:6px 12px;color:#a19d97">Agents</span><span style="padding:6px 12px;color:#a19d97">Routines</span>
+    </nav>
+    <div style="margin-left:auto;display:flex;align-items:center;gap:14px">
+      <div style="padding:7px 12px;border-radius:8px;background:#1c1b19;border:1px solid rgba(255,255,255,.06);font-size:13px;color:#75716b;width:220px">Ask anything… <span style="float:right;font:500 10.5px 'JetBrains Mono',monospace">⌘K</span></div>
+      <div style="width:28px;height:28px;border-radius:50%;background:oklch(0.62 0.15 50);display:grid;place-items:center;font-size:13px;font-weight:600;color:#141312">I</div>
+    </div>
+  </header>
+  <div style="flex:1;display:grid;grid-template-columns:minmax(0,1fr) 420px;min-height:0">
+    <div style="padding:30px 40px;overflow:auto;display:flex;flex-direction:column;gap:28px">
+      <div style="display:flex;align-items:flex-end;gap:16px">
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <span style="font:500 11px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#75716b">WED OCT 7 · 11:37 PM</span>
+          <h1 style="margin:0;font-size:34px;line-height:1.1;letter-spacing:-.025em;font-weight:600">{{ briefHeadline }}</h1>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <sc-for list="{{ agents }}" as="a" hint-placeholder-count="6">
+          <div style="display:flex;align-items:center;gap:8px;padding:6px 10px 6px 6px;border-radius:999px;border:1px solid rgba(255,255,255,.08);background:#1a1918">
+            <div style="width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:500 9px 'JetBrains Mono',monospace;background:{{ a.mbg }};color:{{ a.mfg }}">{{ a.mono }}</div>
+            <span style="font-size:12.5px;color:#d9d7d3">{{ a.short }}</span>
+            <div style="width:6px;height:6px;border-radius:50%;background:{{ a.statusColor }}"></div>
+          </div>
+        </sc-for>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <span style="font:500 10.5px 'JetBrains Mono',monospace;letter-spacing:.08em;color:oklch(0.82 0.11 75)">NEEDS YOU</span>
+        <sc-if value="{{ needsOpen }}" hint-placeholder-val="{{ true }}">
+          <div style="padding:20px 22px;border-radius:12px;background:#1d1c1a;border:1px solid oklch(0.45 0.08 75);display:flex;flex-direction:column;gap:14px">
+            <div style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#a19d97"><span style="color:#d9d7d3;font-weight:600">Travel Desk Agent</span><span>· Vancouver → Calgary</span><span style="margin-left:auto;color:oklch(0.85 0.1 75)">Due Fri Oct 9</span></div>
+            <p style="margin:0;font-size:19px;line-height:1.4;letter-spacing:-.01em;color:#ecebe8;text-wrap:pretty">Calgary detour for $413, or fly straight home? Your backup XY112 is gone, now $459.</p>
+            <div style="display:flex;gap:8px">
+              <div onClick="{{ resolveCalgary }}" style="padding:8px 14px;border-radius:8px;background:#ecebe8;color:#141312;font-size:13px;font-weight:600;cursor:pointer">Hold Calgary · $413</div>
+              <div onClick="{{ resolveHome }}" style="padding:8px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.14);font-size:13px;cursor:pointer">Straight home</div>
+              <div style="padding:8px 14px;font-size:13px;color:#a19d97;cursor:pointer">Remind me Friday</div>
+            </div>
+          </div>
+        </sc-if>
+        <sc-if value="{{ needsDone }}" hint-placeholder-val="{{ false }}">
+          <div style="padding:16px 22px;border-radius:12px;background:oklch(0.24 0.04 155);display:flex;align-items:center;gap:12px;font-size:14px;color:oklch(0.9 0.07 155)"><span>✓ {{ resolvedText }}</span><span onClick="{{ undoResolve }}" style="margin-left:auto;font-size:12.5px;cursor:pointer;text-decoration:underline">Undo</span></div>
+        </sc-if>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <span style="font:500 10.5px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#75716b;margin-bottom:8px">SINCE THIS MORNING</span>
+        <sc-for list="{{ feed }}" as="e" hint-placeholder-count="4">
+          <div style="display:grid;grid-template-columns:64px 170px minmax(0,1fr);gap:14px;padding:12px 0;border-top:1px solid rgba(255,255,255,.06);align-items:baseline">
+            <span style="font:400 11.5px 'JetBrains Mono',monospace;color:#75716b">{{ e.time }}</span>
+            <span style="font-size:13px;color:#a19d97">{{ e.agent }}</span>
+            <span style="font-size:14px;line-height:1.5;color:#d9d7d3">{{ e.text }}</span>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+    <aside style="border-left:1px solid rgba(255,255,255,.06);background:#121211;display:flex;flex-direction:column;min-height:0">
+      <div style="padding:16px 20px;border-bottom:1px solid rgba(255,255,255,.06);display:flex;align-items:center;gap:10px">
+        <span style="font-size:14px;font-weight:600">Commander</span><span style="font-size:12px;color:#75716b">· Dinner tonight</span><span style="margin-left:auto;color:#75716b;font-size:16px;cursor:pointer">×</span>
+      </div>
+      <div style="flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:16px">
+        <div style="align-self:flex-end;max-width:80%;font-size:14px;line-height:1.5;color:#ecebe8;padding:9px 13px;border-radius:12px 12px 3px 12px;background:#2a2825">Any around Lakeside or Riverton?</div>
+        <div style="font-size:14px;line-height:1.6;color:#d9d7d3;text-wrap:pretty">No real yakitori counter nearby. Two come closest:</div>
+        <sc-for list="{{ places }}" as="p" hint-placeholder-count="2">
+          <div style="display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.08)">
+            <div style="display:flex;align-items:baseline"><span style="font-size:14px;font-weight:600">{{ p.name }}</span><span style="margin-left:auto;font:400 11.5px 'JetBrains Mono',monospace;color:#a19d97">{{ p.eta }}</span></div>
+            <span style="font-size:12.5px;line-height:1.45;color:#a19d97">{{ p.note }}</span>
+          </div>
+        </sc-for>
+        <div style="font-size:14px;line-height:1.6;color:#d9d7d3">For proper skewers, Guu, Zakkushi or Torishi downtown are your best bets.</div>
+      </div>
+      <div style="margin:0 16px 16px;padding:11px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.1);font-size:13.5px;color:#75716b">Message Commander…</div>
+    </aside>
+  </div>
+</div></div>
+
+<div class="dv-opt" id="1c"><div class="dv-olabel"><a class="dv-oid" href="#1c">1c</a>Mission control: one command line, agent work as a board. Click a card to open its thread</div>
+<div class="dv-card" style="width:1280px;height:820px;background:#0f0f0e;position:relative;display:flex;flex-direction:column">
+  <div style="display:flex;flex-direction:column;align-items:center;gap:16px;padding:44px 40px 26px">
+    <span style="font:500 11px 'JetBrains Mono',monospace;letter-spacing:.12em;color:#75716b">SHADOW · 6 AGENTS · 2 WORKING</span>
+    <div style="width:720px;max-width:100%;display:flex;align-items:center;gap:12px;padding:16px 18px;border-radius:14px;background:#1a1918;border:1px solid rgba(255,255,255,.1);box-shadow:0 0 0 6px rgba(255,255,255,.02)">
+      <span style="font-family:'JetBrains Mono',monospace;color:oklch(0.82 0.11 75)">›</span>
+      <span style="font-size:17px;color:#75716b">Tell Commander what you need, or @ a specific agent</span>
+      <span style="margin-left:auto;font:500 10.5px 'JetBrains Mono',monospace;color:#75716b">⌘K</span>
+    </div>
+    <div style="display:flex;gap:8px;font-size:12.5px;color:#a19d97">
+      <span style="padding:5px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.08)">Find dinner near me</span><span style="padding:5px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.08)">What did I spend this week?</span><span style="padding:5px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.08)">New routine…</span>
+    </div>
+  </div>
+  <div style="flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;padding:0 32px;min-height:0">
+    <sc-for list="{{ columns }}" as="col" hint-placeholder-count="3">
+      <div style="display:flex;flex-direction:column;gap:10px;min-height:0">
+        <div style="display:flex;align-items:center;gap:8px;padding:0 4px"><div style="width:7px;height:7px;border-radius:50%;background:{{ col.color }}"></div><span style="font:500 11px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#a19d97">{{ col.name }}</span><span style="font:400 11px 'JetBrains Mono',monospace;color:#5d5a55">{{ col.count }}</span></div>
+        <sc-for list="{{ col.cards }}" as="c" hint-placeholder-count="2">
+          <div onClick="{{ c.open }}" style="padding:14px 16px;border-radius:10px;background:#181716;border:1px solid {{ c.border }};display:flex;flex-direction:column;gap:8px;cursor:pointer" style-hover="background:#1e1d1b">
+            <div style="display:flex;align-items:center;gap:8px"><div style="width:18px;height:18px;border-radius:5px;display:grid;place-items:center;font:500 8.5px 'JetBrains Mono',monospace;background:{{ c.mbg }};color:{{ c.mfg }}">{{ c.mono }}</div><span style="font-size:12px;color:#a19d97">{{ c.agent }}</span><span style="margin-left:auto;font:400 10.5px 'JetBrains Mono',monospace;color:#5d5a55">{{ c.time }}</span></div>
+            <span style="font-size:14.5px;line-height:1.4;color:#ecebe8;text-wrap:pretty">{{ c.title }}</span>
+            <span style="font-size:12.5px;line-height:1.45;color:#8e8a84">{{ c.sub }}</span>
+          </div>
+        </sc-for>
+      </div>
+    </sc-for>
+  </div>
+  <div style="display:flex;justify-content:center;padding:18px 0 22px">
+    <div style="display:flex;gap:6px;padding:6px;border-radius:14px;background:#1a1918;border:1px solid rgba(255,255,255,.08)">
+      <sc-for list="{{ agents }}" as="a" hint-placeholder-count="6">
+        <div title="{{ a.name }}" style="position:relative;width:36px;height:36px;border-radius:9px;display:grid;place-items:center;font:500 11px 'JetBrains Mono',monospace;background:{{ a.mbg }};color:{{ a.mfg }};cursor:pointer">{{ a.mono }}<div style="position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:50%;border:2px solid #1a1918;background:{{ a.statusColor }}"></div></div>
+      </sc-for>
+    </div>
+  </div>
+  <sc-if value="{{ drawerOpen }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ closeDrawer }}" style="position:absolute;inset:0;background:rgba(0,0,0,.45)"></div>
+    <div style="position:absolute;top:12px;right:12px;bottom:12px;width:460px;border-radius:14px;background:#181716;border:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;box-shadow:-20px 0 60px rgba(0,0,0,.5)">
+      <div style="padding:18px 20px;border-bottom:1px solid rgba(255,255,255,.06);display:flex;flex-direction:column;gap:4px">
+        <div style="display:flex;align-items:center"><span style="font-size:12px;color:#a19d97">{{ drawer.agent }}</span><span onClick="{{ closeDrawer }}" style="margin-left:auto;font-size:18px;color:#75716b;cursor:pointer">×</span></div>
+        <span style="font-size:18px;font-weight:600;line-height:1.3;letter-spacing:-.01em">{{ drawer.title }}</span>
+      </div>
+      <div style="flex:1;padding:20px;display:flex;flex-direction:column;gap:14px;overflow:auto">
+        <span style="font:400 10.5px 'JetBrains Mono',monospace;color:#75716b">LATEST · {{ drawer.time }}</span>
+        <p style="margin:0;font-size:14.5px;line-height:1.6;color:#d9d7d3;text-wrap:pretty">{{ drawer.body }}</p>
+      </div>
+      <div style="margin:0 16px 16px;padding:11px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.1);font-size:13.5px;color:#75716b">Reply to {{ drawer.agent }}…</div>
+    </div>
+  </sc-if>
+</div></div>
+
+</div>
+<p class="dv-next">Try next: "push <a class="dv-oid" href="#1a">1a</a> further, full prototype with working threads" · "combine the briefing home from <a class="dv-oid" href="#1b">1b</a> with the board from <a class="dv-oid" href="#1c">1c</a>" · "show agent profile / routines screen"</p>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  state = { thread: 0, resolved: null, drawer: null, selA: 'commander', selB: 'commander', open: {}, auto: {} };
+  shadowData() {
+    const H = (h) => ({ mbg: `oklch(0.32 0.045 ${h})`, mfg: `oklch(0.87 0.08 ${h})` });
+    const G = 'oklch(0.8 0.13 155)', Y = 'oklch(0.82 0.12 75)', I = '#75716b';
+    const bots = [
+      { id: 'commander', name: 'Commander', mono: 'CM', main: true, role: 'Chief of staff: takes requests from you, does general work, and delegates to specialists when one fits better.', status: 'Working', statusColor: G, last: 'Opened World of Warcraft in your browser', ...H(250) },
+      { id: 'travel', name: 'Travel Desk Agent', mono: 'TD', role: 'Searches, books and watches flights and hotels.', status: 'Watching 3 fares', statusColor: G, last: 'XY212 up $6 to $205', ...H(75) },
+      { id: 'finance', name: 'Chef Financial Officer', mono: 'FO', role: 'Tracks spending and flags anything unusual.', status: 'Waiting on you', statusColor: Y, last: 'Needs access to your card statements', ...H(25) },
+      { id: 'concierge', name: 'Concierge', mono: 'CO', role: 'Finds restaurants, reservations and things to do.', status: 'Idle', statusColor: I, last: 'Found four places for tonight', ...H(195) },
+      { id: 'stoink', name: 'Stoink Monitoring Agent', mono: 'ST', role: 'Runs scheduled portfolio checks.', status: '6 routines', statusColor: G, last: 'All six routines are now saved', ...H(140) },
+    ];
+    const byId = Object.fromEntries(bots.map((b) => [b.id, b]));
+    const groups = [
+      { id: 'g-trip', name: 'Vancouver / Calgary', members: ['commander', 'travel'], last: 'Travel Desk: cheapest route is $413 Basic' },
+      { id: 'g-hawaii', name: 'Hawaii Trip', members: ['travel', 'concierge', 'commander'], last: 'Concierge: happy to take both through to booking' },
+    ];
+    const conv = {
+      commander: [
+        { kind: 'earlier', items: [{ title: 'Quick smoke test: list workspace, create a file', time: 'Oct 6' }, { title: 'What is the weather like', time: 'Oct 6' }] },
+        { kind: 'user', text: 'open a browser to navigate to world of warcraft forever', time: '11:40 PM' },
+        { kind: 'bot', key: 'c1', who: 'commander', time: '11:41 PM', thinking: "Checking memory first. There's no browser tool, so I'll use macOS `open` to launch the default browser. Not sure of the exact URL for \"Forever\".", steps: [{ tool: 'memory', arg: 'view /memories', res: '2 files', t: '11:40:12' }, { tool: 'bash', arg: 'cat /memories/user_profile.md; uname -a', res: 'Darwin · Riverton', t: '11:40:14' }, { tool: 'bash', arg: 'open "https://worldofwarcraft.blizzard.com"', res: 'exit 0', t: '11:40:19' }], text: "Opened World of Warcraft in your default browser. I couldn't find a site called \"Forever\". If you meant a private server or a specific page, send the link and I'll open that instead." },
+      ],
+      travel: [
+        { kind: 'user', text: 'How are the Vancouver to Calgary flights?', time: '8:34 PM' },
+        { kind: 'bot', key: 't1', who: 'travel', time: '8:37 PM', steps: [{ tool: 'flights', arg: 'search YVR→YYC Sun Nov 8', res: '14 fares', t: '8:35:02' }, { tool: 'flights', arg: 'search YYC→YYZ Tue Nov 10', res: '9 fares', t: '8:35:40' }], text: "They're barely moving. XY212 (12:30 PM, Sun Nov 8) went up about $6, so Basic is $205. XY214 (2:00 PM) is unchanged at $227. Add XY152 home on Tue Nov 10 and the cheapest Calgary route is $413 Basic." },
+      ],
+      finance: [{ kind: 'bot', key: 'f1', who: 'finance', time: 'Mon', text: 'Where does your spending go? Connect a card account and I will categorize the last 90 days.' }],
+      concierge: [
+        { kind: 'user', text: 'Any around Lakeside or Riverton', time: '7:31 PM' },
+        { kind: 'bot', key: 'o1', who: 'concierge', time: '7:32 PM', steps: [{ tool: 'web', arg: 'search "yakitori Lakeside Riverton"', res: '11 results', t: '7:31:20' }], text: 'No real yakitori counter in Lakeside or Riverton. Hanabi Ramen Bar (20–25 min) lists made-to-order yakitori and is open until 10. Kumo Japanese (10–15 min) has sushi bar seats tonight. For proper skewers, Guu, Zakkushi or Torishi downtown are your best bets.' },
+      ],
+      stoink: [{ kind: 'bot', key: 's1', who: 'stoink', time: '9:02 AM', text: 'All six routines are now saved. The next run is tomorrow at market open.' }],
+      'g-trip': [
+        { kind: 'user', text: 'Is the Calgary detour still worth it?', time: '8:34 PM' },
+        { kind: 'handoff', text: 'Commander asked Travel Desk Agent to recheck fares' },
+        { kind: 'bot', key: 'g1', who: 'travel', time: '8:36 PM', steps: [{ tool: 'flights', arg: 'search YVR→YYC Sun Nov 8', res: '14 fares', t: '8:35:02' }], text: 'Cheapest Calgary route is XY212 + XY152 at $413 Basic. Your backup XY112 is out: Standard went from $269 to $459.' },
+        { kind: 'bot', key: 'g2', who: 'commander', time: '8:37 PM', text: 'To keep the promo price, decide by Friday night (Oct 9). I set a reminder for Friday at 6 PM.' },
+      ],
+      'g-hawaii': [{ kind: 'bot', key: 'h1', who: 'concierge', time: 'Tue', text: 'Happy to take both through to booking once Travel Desk confirms the flights.' }],
+    };
+    return { bots, byId, groups, conv, G };
+  }
+  shadowVals(selKey) {
+    const { bots, byId, groups, conv } = this.shadowData();
+    const sel = this.state[selKey];
+    const isGroup = sel.startsWith('g-');
+    const open = this.state.open;
+    const tog = (k) => () => this.setState((s) => ({ open: { ...s.open, [k]: !s.open[k] } }));
+    const pick = (id) => () => this.setState({ [selKey]: id });
+    const active = (id) => id === sel;
+    const botRows = bots.map((b) => ({ ...b, select: pick(b.id), bg: active(b.id) ? '#201f1c' : 'transparent', bd: active(b.id) ? 'rgba(255,255,255,.08)' : 'transparent' }));
+    const groupRows = groups.map((g) => ({ ...g, select: pick(g.id), bg: active(g.id) ? '#201f1c' : 'transparent', bd: active(g.id) ? 'rgba(255,255,255,.08)' : 'transparent', tiles: g.members.map((m) => byId[m]), count: g.members.length + ' bots' }));
+    const allSteps = [];
+    const msgs = (conv[sel] || []).map((m) => {
+      const b = byId[m.who] || {};
+      const steps = m.steps || [];
+      steps.forEach((s) => allSteps.push({ ...s, who: b.name }));
+      return {
+        ...m, b,
+        isEarlier: m.kind === 'earlier', isUser: m.kind === 'user', isBot: m.kind === 'bot', isHandoff: m.kind === 'handoff',
+        items: m.items || [],
+        hasThinking: !!m.thinking, thinkOpen: !!open[selKey + m.key + 't'], thinkLabel: open[selKey + m.key + 't'] ? 'Hide reasoning' : 'Show reasoning', toggleThink: tog(selKey + m.key + 't'),
+        hasSteps: steps.length > 0, stepsOpen: !!open[selKey + m.key + 's'], toggleSteps: tog(selKey + m.key + 's'),
+        stepsSummary: steps.length ? `Ran ${steps.length} step${steps.length > 1 ? 's' : ''} · ${[...new Set(steps.map((s) => s.tool))].join(', ')}` : '',
+        steps,
+      };
+    });
+    const g = groups.find((x) => x.id === sel);
+    const bot = byId[sel];
+    const curAuto = this.state.auto[sel] || (sel === 'commander' ? 'Autonomous' : 'Ask first');
+    const autos = ['Ask first', 'Auto', 'Autonomous'].map((a) => ({ label: a, bg: a === curAuto ? '#ecebe8' : 'transparent', fg: a === curAuto ? '#141312' : '#a19d97', set: () => this.setState((s) => ({ auto: { ...s.auto, [sel]: a } })) }));
+    return {
+      botRows, mainBot: botRows[0], specRows: botRows.slice(1), groupRows, msgs, autos, curAuto,
+      isGroup, isBot: !isGroup,
+      head: isGroup ? { name: g.name, role: g.members.map((m) => byId[m].name).join(', ') + ' · Commander routes your messages', mono: 'GR', mbg: '#24221f', mfg: '#d9d7d3' } : bot,
+      members: isGroup ? g.members.map((m) => byId[m]) : [],
+      placeholder: isGroup ? `Message ${g.name}, or @ a bot…` : `Message ${bot.name}…`,
+      activity: allSteps.length ? allSteps : null, hasActivity: allSteps.length > 0, noActivity: allSteps.length === 0,
+    };
+  }
+  renderVals() {
+    const A = this.shadowVals('selA'), B = this.shadowVals('selB');
+    const pre = (o, p) => Object.fromEntries(Object.entries(o).map(([k, v]) => [p + k[0].toUpperCase() + k.slice(1), v]));
+    return { ...this.renderVals1(), ...pre(A, 'a'), ...pre(B, 'b') };
+  }
+  renderVals1() {
+    const hue = (h) => ({ mbg: `oklch(0.32 0.045 ${h})`, mfg: `oklch(0.87 0.08 ${h})` });
+    const working = 'oklch(0.8 0.13 155)', waiting = 'oklch(0.82 0.12 75)', idle = '#75716b';
+    const agents = [
+      { name: 'Commander', short: 'Commander', mono: 'CM', status: 'Idle · replied 8:37 PM', statusColor: idle, ...hue(250) },
+      { name: 'Travel Desk Agent', short: 'Travel Desk', mono: 'TD', status: 'Watching 3 fares', statusColor: working, ...hue(75) },
+      { name: 'Chef Financial Officer', short: 'Finance', mono: 'FO', status: 'Waiting on you', statusColor: waiting, ...hue(25) },
+      { name: 'Chef Gmail & Calendar', short: 'Gmail & Cal', mono: 'GC', status: 'Idle', statusColor: idle, ...hue(300) },
+      { name: 'Concierge', short: 'Concierge', mono: 'CO', status: 'Idle', statusColor: idle, ...hue(195) },
+      { name: 'Stoink Monitoring', short: 'Stoink', mono: 'ST', status: 'Running · 6 routines', statusColor: working, ...hue(140) },
+    ];
+    const threads = [
+      { title: 'Vancouver → Calgary', who: 'Commander, Travel Desk · fares barely moving', time: '8:37' },
+      { title: 'Dinner tonight', who: 'Commander, Concierge · 4 places found', time: '7:32' },
+      { title: 'Hawaii Trip', who: 'Travel Desk · both legs booked', time: 'Tue' },
+      { title: 'Spending check-in', who: 'Finance · where does it go?', time: 'Mon' },
+    ];
+    const threadsA = threads.map((t, i) => ({ ...t, bg: i === this.state.thread ? '#201f1c' : 'transparent', select: () => this.setState({ thread: i }) }));
+    const bars = (arr, last) => arr.map((h, i) => ({ h: h + '%', c: i === arr.length - 1 ? last : '#3a3834' }));
+    const res = this.state.resolved;
+    const cards = {
+      running: [
+        { agent: 'Travel Desk Agent', ...hue(75), mono: 'TD', time: 'daily 8:30', title: 'Watching YVR → YYC fares', sub: 'XY212 $205 (+$6) · XY214 $227 flat', border: 'rgba(255,255,255,.06)', body: "XY212 (12:30 PM, Sun Nov 8) went up about $6, so Basic is $205. XY214 (2:00 PM) is unchanged at $227. With XY152 home on Tue Nov 10, the cheapest Calgary route is $413 Basic." },
+        { agent: 'Stoink Monitoring', ...hue(140), mono: 'ST', time: '6 routines', title: 'Portfolio monitors running', sub: 'All six routines saved and scheduled', border: 'rgba(255,255,255,.06)', body: 'All six routines are now saved. The next run is tomorrow at market open.' },
+      ],
+      waiting: [
+        { agent: 'Travel Desk Agent', ...hue(75), mono: 'TD', time: 'due Fri', title: 'Calgary detour or straight home?', sub: 'Backup XY112 gone: Standard $269 → $459', border: 'oklch(0.45 0.08 75)', body: "XY112's cheap fares sold out and Standard went from $269 to $459. XY114, the 1:30 PM you want, hasn't moved. To get the promo price, decide between Calgary and flying straight home by Friday night (Oct 9)." },
+        { agent: 'Chef Financial Officer', ...hue(25), mono: 'FO', time: 'Mon', title: 'Where does your spending go?', sub: 'Needs access to your card statements', border: 'oklch(0.45 0.08 75)', body: 'To break down your spending, I need read access to your card statements. Connect an account and I will categorize the last 90 days.' },
+      ],
+      done: [
+        { agent: 'Concierge', ...hue(195), mono: 'CO', time: '7:32 PM', title: 'Found 4 dinner spots', sub: 'Hanabi Ramen, Kumo Japanese, and 2 more', border: 'rgba(255,255,255,.06)', body: 'No real yakitori counter in Lakeside or Riverton. Hanabi Ramen Bar (20–25 min) lists made-to-order yakitori. Kumo Japanese (10–15 min) has sushi bar seats tonight.' },
+        { agent: 'Chef Gmail & Calendar', ...hue(300), mono: 'GC', time: '7:30 PM', title: 'Reminder added', sub: 'Call ahead re: wait time', border: 'rgba(255,255,255,.06)', body: "I've added a reminder to call ahead and ask how long the wait is." },
+      ],
+    };
+    const wrap = (arr) => arr.map((c) => ({ ...c, open: () => this.setState({ drawer: c }) }));
+    const d = this.state.drawer;
+    return {
+      agents, threadsA,
+      activeTitleA: threads[this.state.thread].title,
+      fares: [
+        { code: 'XY212', when: 'Sun Nov 8 · 12:30 PM', price: '$205', delta: '+$6', deltaColor: 'oklch(0.78 0.13 30)' },
+        { code: 'XY214', when: 'Sun Nov 8 · 2:00 PM', price: '$227', delta: '—', deltaColor: '#75716b' },
+        { code: 'XY152', when: 'Tue Nov 10 · return', price: '$208', delta: 'new', deltaColor: 'oklch(0.8 0.13 155)' },
+      ],
+      watches: [
+        { label: 'XY212 · YVR → YYC', price: '$205', bars: bars([50, 52, 48, 55, 54, 57, 56, 58, 57, 60], 'oklch(0.78 0.13 30)') },
+        { label: 'XY214 · YVR → YYC', price: '$227', bars: bars([62, 62, 60, 64, 63, 63, 63, 63, 63, 63], '#a19d97') },
+        { label: 'XY112 · Standard', price: '$459', bars: bars([30, 32, 31, 34, 35, 40, 48, 60, 82, 95], 'oklch(0.78 0.13 30)') },
+      ],
+      briefHeadline: res ? 'You’re all caught up.' : 'One decision, three updates.',
+      needsOpen: !res, needsDone: !!res,
+      resolvedText: res === 'calgary' ? 'Travel Desk is holding XY212 + XY152 at $413.' : 'Travel Desk will book XY114 straight home.',
+      resolveCalgary: () => this.setState({ resolved: 'calgary' }),
+      resolveHome: () => this.setState({ resolved: 'home' }),
+      undoResolve: () => this.setState({ resolved: null }),
+      feed: [
+        { time: '8:37 PM', agent: 'Travel Desk Agent', text: 'YVR → YYC fares barely moved. XY212 up $6 to $205.' },
+        { time: '7:32 PM', agent: 'Concierge', text: 'Found 4 dinner spots near Riverton. Kumo Japanese has bar seats tonight.' },
+        { time: '7:30 PM', agent: 'Chef Gmail & Calendar', text: 'Added a reminder to call ahead about the wait.' },
+        { time: '9:02 AM', agent: 'Stoink Monitoring', text: 'All six routines are now saved.' },
+      ],
+      places: [
+        { name: 'Hanabi Ramen Bar', eta: '20–25 min', note: 'Queensway E, Lakeside. Made-to-order yakitori, open till 10.' },
+        { name: 'Kumo Japanese Restaurant', eta: '10–15 min', note: 'North Riverton. Sushi bar seats tonight; skewers unconfirmed.' },
+      ],
+      columns: [
+        { name: 'WORKING', color: 'oklch(0.8 0.13 155)', count: '2', cards: wrap(cards.running) },
+        { name: 'WAITING ON YOU', color: 'oklch(0.82 0.12 75)', count: '2', cards: wrap(cards.waiting) },
+        { name: 'DONE TODAY', color: '#75716b', count: '2', cards: wrap(cards.done) },
+      ],
+      drawerOpen: !!d, drawer: d || {},
+      closeDrawer: () => this.setState({ drawer: null }),
+    };
+  }
+}
+</script>
+</body>
+</html>
