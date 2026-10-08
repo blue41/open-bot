@@ -20,6 +20,7 @@ import anthropic
 from croniter import croniter
 
 from . import config, policy, tools
+from .connectors import manager as connectors
 from .store import Store, now_iso
 
 log = logging.getLogger("openbot.agent")
@@ -278,7 +279,20 @@ class Agent:
             self._flush_staged(session_id)
             messages = self.store.api_messages(session_id)
 
-    def _request_kwargs(self, bot: dict, messages: list[dict]) -> dict:
+    def _connector_tools(self, bot: dict, session_id: str | None = None) -> list:
+        """Tools from the bot's enabled connectors, connecting on first use. A connector that
+        fails to connect is left out of this turn (with a notice) rather than failing the run."""
+        out = []
+        for spec in self.store.bot_connectors(bot["id"]):
+            try:
+                out += connectors.ensure(spec)
+            except RuntimeError as e:
+                log.warning("bot %s: %s", bot["name"], e)
+                if session_id:
+                    self.publish(session_id, {"type": "notice", "message": f"{e} Its tools are unavailable this turn."})
+        return sorted(out, key=lambda t: t.wire)  # stable order keeps the prompt cache warm
+
+    def _request_kwargs(self, bot: dict, messages: list[dict], extra_tools: list | None = None) -> dict:
         """One model request for this bot, shaped for the bot's own model.
 
         System prompt is frozen per bot; the explicit breakpoint caches tools + system together.
@@ -295,7 +309,7 @@ class Agent:
             model=model,
             max_tokens=config.MAX_TOKENS,
             system=system_blocks,
-            tools=tools.tools_for(model),
+            tools=tools.tools_for(model) + [t.api_def() for t in (extra_tools or [])],
             messages=messages,
             thinking={"type": "adaptive", "display": "summarized"},
             output_config={"effort": config.EFFORT},
@@ -308,7 +322,7 @@ class Agent:
         return kwargs
 
     def _stream_turn(self, client: anthropic.Anthropic, bot: dict, messages: list[dict], session_id: str):
-        kwargs = self._request_kwargs(bot, messages)
+        kwargs = self._request_kwargs(bot, messages, self._connector_tools(bot, session_id))
         json_retries = 0
         while True:
             try:
@@ -357,7 +371,7 @@ class Agent:
                 paused_status = "awaiting_user"
                 continue
 
-            reason = policy.approval_reason(name, tool_input, bot.get("autonomy", "supervised"))
+            reason = self._approval_reason(name, tool_input, bot)
             if reason:
                 item = self.store.create_pending(session_id, tool_use_id, position, "approval", name, tool_input, reason)
                 self.publish(session_id, {"type": "pending", "item": item})
@@ -371,6 +385,15 @@ class Agent:
             self._status(session_id, paused_status)
             return True
         return False
+
+    def _approval_reason(self, name: str, tool_input: dict, bot: dict) -> str | None:
+        autonomy = bot.get("autonomy", "supervised")
+        ct = connectors.tool(name)
+        if ct:
+            if ct.read_only or autonomy == "autonomous":
+                return None
+            return f"{ct.connector_name} · {ct.name} can change things outside Open Bot."
+        return policy.approval_reason(name, tool_input, autonomy)
 
     def _execute(self, name: str, tool_input: dict, bot: dict, session_id: str) -> tuple[str, bool]:
         dirs = config.bot_dirs(bot["id"])
@@ -392,6 +415,12 @@ class Agent:
                 return self._list_teammates(bot), False
             if name in ("message_bot", "notify_bot"):
                 return self._message_bot(bot, session_id, tool_input, wait=(name == "message_bot"))
+            if "__" in name:  # a connector tool; reconnect first if the server restarted since it was requested
+                if not connectors.owns(name):
+                    self._connector_tools(bot)
+                if connectors.owns(name):
+                    text, is_error = connectors.call(name, tool_input)
+                    return tools._truncate(text), is_error
             return f"Unknown tool {name!r}", True
         except tools.ToolError as e:
             return f"Error: {e}", True

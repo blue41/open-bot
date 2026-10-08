@@ -140,6 +140,12 @@ Credentials come from `.env` (API key or Claude Code OAuth token, see Auth below
 - **SSE channels**: the agent publishes per session; `server.publish` re-tags and fans out to
   `bot:<id>` (DM + delegations + routines), `group:<id>`, and `sidebar`.
 
+- **MCP connectors** (`connectors.py`): one long-lived `ClientSession` per connector on a
+  background event-loop thread, connected lazily on a bot's first turn. Tools are exposed as
+  `<Connector>__<tool>` and sorted, so the tool list stays deterministic for the prompt cache.
+  Approval comes from the server's `readOnlyHint` (read-only runs; else gated unless Auto).
+  Creating/editing/testing/deleting a connector is loopback-only; secrets are never returned.
+
 ## Roadmap (not built)
 
 Docker sandbox for bash; routine learning from a recorded transcript; editing a bot's role

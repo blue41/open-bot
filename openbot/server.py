@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from . import config, tools
+from .connectors import PRESETS, SECRET_PLACEHOLDER, manager as connectors
 from .agent import Agent
 from .store import Store
 
@@ -480,6 +481,142 @@ async def answer(pending_id: str, body: AnswerIn):
         raise HTTPException(404, "No such open question")
     asyncio.get_running_loop().run_in_executor(None, agent.resolve, pending_id, "answer", body.text)
     return {"ok": True}
+
+
+# ---- connectors (MCP) -----------------------------------------------------------
+MASK = "••••"
+
+
+def _this_mac_only(request: Request) -> None:
+    """Adding or changing a connector configures a command the server will run, so only this Mac
+    may do it, never a remote client, even one with the access token."""
+    if not config.is_loopback(request.client.host if request.client else None):
+        raise HTTPException(403, "Connectors can only be added or changed on the Mac that runs Open Bot")
+
+
+def _mask_values(d: dict) -> dict:
+    # A value written as a ${SECRET} template holds no secret itself; any other value might.
+    return {k: (v if SECRET_PLACEHOLDER in str(v) else MASK) for k, v in (d or {}).items()}
+
+
+def _public_connector(c: dict) -> dict:
+    return {"id": c["id"], "name": c["name"], "kind": c["kind"], "url": c["url"], "command": c["command"],
+            "args": c["args"], "env": _mask_values(c["env"]), "headers": _mask_values(c["headers"]),
+            "secret_set": bool(c["secret"]), "secret_command": c["secret_command"], "enabled": bool(c["enabled"]),
+            "bot_ids": store.connector_bot_ids(c["id"]), "status": connectors.status(c["id"])}
+
+
+class ConnectorIn(BaseModel):
+    name: str | None = None
+    kind: str | None = None
+    url: str | None = None
+    command: str | None = None
+    args: list[str] | None = None
+    env: dict[str, str] | None = None
+    headers: dict[str, str] | None = None
+    secret: str | None = None          # None = keep, "" = clear
+    secret_command: str | None = None
+    enabled: bool | None = None
+    bot_ids: list[str] | None = None
+
+
+def _validate_connector(fields: dict, existing: dict | None = None) -> dict:
+    merged = {**(existing or {}), **{k: v for k, v in fields.items() if v is not None}}
+    name = (merged.get("name") or "").strip()
+    if not name or len(name) > 40:
+        raise HTTPException(400, "Give the connector a name (up to 40 characters)")
+    from .connectors import slug
+    others = [c for c in store.list_connectors() if not existing or c["id"] != existing["id"]]
+    if any(slug(c["name"], 20).lower() == slug(name, 20).lower() for c in others):
+        raise HTTPException(409, "Another connector already uses that name")
+    if merged.get("kind") not in ("stdio", "http"):
+        raise HTTPException(400, "kind must be 'stdio' (a command) or 'http' (a URL)")
+    if merged["kind"] == "http" and not str(merged.get("url") or "").startswith(("http://", "https://")):
+        raise HTTPException(400, "Give the connector's URL (http:// or https://)")
+    if merged["kind"] == "stdio" and not (merged.get("command") or "").strip():
+        raise HTTPException(400, "Give the command that starts the connector")
+    fields["name"] = name
+    return fields
+
+
+def _keep_masked(new: dict | None, old: dict) -> dict | None:
+    """A client sends masked values back unchanged; keep the stored value for those keys."""
+    if new is None:
+        return None
+    return {k: (old.get(k, "") if v == MASK else v) for k, v in new.items()}
+
+
+@app.get("/api/connector-presets")
+def connector_presets():
+    return PRESETS
+
+
+@app.get("/api/connectors")
+def list_connectors():
+    return [_public_connector(c) for c in store.list_connectors()]
+
+
+@app.post("/api/connectors")
+def create_connector(body: ConnectorIn, request: Request):
+    _this_mac_only(request)
+    fields = _validate_connector(body.model_dump())
+    c = store.create_connector(fields)
+    if body.bot_ids is not None:
+        store.set_connector_bots(c["id"], [b for b in body.bot_ids if store.get_bot(b)])
+    return _public_connector(store.get_connector(c["id"]))
+
+
+@app.patch("/api/connectors/{connector_id}")
+def update_connector(connector_id: str, body: ConnectorIn, request: Request):
+    c = store.get_connector(connector_id)
+    if not c:
+        raise HTTPException(404, "No such connector")
+    changes = body.model_dump(exclude_unset=True)
+    bot_ids = changes.pop("bot_ids", None)
+    if changes:  # changing how a connector runs: this Mac only
+        _this_mac_only(request)
+        for key in ("env", "headers"):
+            if key in changes:
+                changes[key] = _keep_masked(changes[key], c[key]) or {}
+        if changes.get("secret", "") is None:
+            changes.pop("secret")  # None means keep the stored secret
+        elif "secret" in changes:
+            changes["secret"] = changes["secret"] or None
+        _validate_connector(changes, c)
+        store.update_connector(connector_id, changes)
+        connectors.close(connector_id)  # reconnect with the new settings on next use
+    if bot_ids is not None:  # choosing which bots use it is allowed from the apps too
+        store.set_connector_bots(connector_id, [b for b in bot_ids if store.get_bot(b)])
+    return _public_connector(store.get_connector(connector_id))
+
+
+@app.delete("/api/connectors/{connector_id}")
+def delete_connector(connector_id: str, request: Request):
+    _this_mac_only(request)
+    connectors.close(connector_id)
+    store.delete_connector(connector_id)
+    return {"ok": True}
+
+
+@app.post("/api/connectors/{connector_id}/test")
+async def test_connector(connector_id: str, request: Request):
+    _this_mac_only(request)
+    c = store.get_connector(connector_id)
+    if not c:
+        raise HTTPException(404, "No such connector")
+    try:
+        tools_ = await asyncio.get_running_loop().run_in_executor(None, connectors.ensure, c)
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": str(e), "tools": []}
+    return {"ok": True, "error": None,
+            "tools": [{"name": t.name, "wire": t.wire, "read_only": t.read_only, "description": t.description[:200]}
+                      for t in sorted(tools_, key=lambda t: t.name)]}
+
+
+@app.get("/api/bots/{bot_id}/connectors")
+def bot_connectors(bot_id: str):
+    _bot_or_404(bot_id)
+    return [_public_connector(c) for c in store.bot_connectors(bot_id, enabled_only=False)]
 
 
 # ---- memory (read and edit what bots remember) -------------------------------------

@@ -192,6 +192,17 @@
   .medit textarea { flex: 1; resize: none; font: 13px/1.55 var(--mono); background: var(--bg); border: 1px solid var(--line3); border-radius: 8px; padding: 12px; color: var(--text2); outline: none; }
   .medit .bar { display: flex; gap: 8px; align-items: center; }
   .mempty { margin: auto; text-align: center; color: var(--muted2); font-size: 13px; max-width: 320px; line-height: 1.5; }
+  .cform { overflow: auto; }
+  .cform .grid { display: grid; grid-template-columns: 120px minmax(0,1fr); gap: 8px 12px; align-items: center; }
+  .cform .grid > label { font-size: 12px; color: var(--muted); }
+  .cform .grid textarea.field { font: 12.5px/1.5 var(--mono); min-height: 54px; }
+  .cform .note { font-size: 12px; color: var(--muted2); line-height: 1.45; }
+  .cform .tools { display: flex; flex-direction: column; gap: 4px; font: 12px var(--mono); color: var(--text2); }
+  .cform .tools .ro { color: var(--green); } .cform .tools .rw { color: var(--amber); }
+  .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+  .presets button { text-align: left; background: var(--s2); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px; color: var(--text2); display: flex; flex-direction: column; gap: 4px; }
+  .presets button:hover { background: var(--s3); }
+  .presets .pn { font-weight: 600; font-size: 13px; color: var(--text); } .presets .pd { font-size: 11.5px; color: var(--muted2); line-height: 1.4; }
   @media (max-width: 760px) { .mbody { grid-template-columns: 1fr; grid-template-rows: 140px minmax(0,1fr); } .mlist { border-right: 0; border-bottom: 1px solid var(--line); } }
 
   @media (max-width: 760px) {
@@ -224,8 +235,9 @@
       <div style="display:flex; gap:6px;"><button class="btn primary sm" id="group-create">Create</button><button class="btn sm" id="group-cancel">Cancel</button></div>
     </div>
     <div id="nav-groups"></div>
-    <div class="sechead label"><span>Memory</span></div>
+    <div class="sechead label"><span>Team</span></div>
     <div class="row" id="team-memory-row" title="Notes every bot shares: your profile, preferences, shared projects"><div class="tile" style="width:28px;height:28px;border-radius:7px;background:var(--s5);color:var(--muted);font-size:13px">◇</div><div class="info"><span class="nm">Team memory</span><span class="sub">Shared by every bot</span></div></div>
+    <div class="row" id="connectors-row" title="Give bots tools from other apps, like GitHub (MCP connectors)"><div class="tile" style="width:28px;height:28px;border-radius:7px;background:var(--s5);color:var(--muted);font-size:13px">⌁</div><div class="info"><span class="nm">Connectors</span><span class="sub" id="connectors-sub">GitHub and other apps</span></div></div>
   </div>
   <div class="foot"><span class="dot" id="fdot"></span><span id="fmodel"></span><button id="preflight" title="Make a tiny real API call to check your credentials">check auth</button></div>
 </aside>
@@ -243,6 +255,7 @@
   </div>
 </main>
 <div class="overlay" id="memory" hidden></div>
+<div class="overlay" id="connectors" hidden></div>
 <script>
 const $ = (s) => document.querySelector(s);
 const api = async (path, opts = {}) => {
@@ -881,6 +894,115 @@ function renderMemory() {
 $("#memory").addEventListener("click", (e) => { if (e.target.id === "memory") closeMemory(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#memory").hidden) closeMemory(); });
 $("#team-memory-row").onclick = () => openMemory(null);
+
+// ---------- connectors panel (MCP) ----------
+// Tools from other apps. Adding or changing one is allowed only on the Mac running Open Bot.
+const con = { list: [], presets: [], sel: null, draft: null, test: null, busy: false };
+const kvText = (o) => Object.entries(o || {}).map(([k, v]) => `${k}=${v}`).join("\n");
+const kvParse = (t) => Object.fromEntries(String(t || "").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => { const i = l.indexOf("="); return i < 0 ? [l, ""] : [l.slice(0, i).trim(), l.slice(i + 1).trim()]; }));
+async function openConnectors() {
+  $("#connectors").hidden = false;
+  try { [con.list, con.presets] = await Promise.all([api("/api/connectors"), api("/api/connector-presets")]); }
+  catch (e) { alert(e.message); }
+  if (!con.sel && !con.draft && con.list.length) selectConnector(con.list[0].id); else renderConnectors();
+}
+function closeConnectors() { $("#connectors").hidden = true; con.test = null; }
+function selectConnector(id) {
+  const c = con.list.find((x) => x.id === id);
+  con.sel = id; con.test = null;
+  con.draft = c && { ...c, argsText: (c.args || []).join("\n"), envText: kvText(c.env), headersText: kvText(c.headers), secret: null };
+  renderConnectors();
+}
+function newFromPreset(p) {
+  con.sel = null; con.test = null;
+  con.draft = { name: p.name, kind: p.kind, url: p.url || "", command: p.command || "", argsText: (p.args || []).join("\n"),
+    envText: kvText(p.env), headersText: kvText(p.headers), secret: "", secret_command: p.secret_command || "",
+    bot_ids: [], enabled: true, note: p.note, secret_hint: p.secret_hint, isNew: true };
+  renderConnectors();
+}
+function connectorBody(d) {
+  return { name: d.name, kind: d.kind, url: d.kind === "http" ? d.url : null, command: d.kind === "stdio" ? d.command : null,
+    args: d.argsText.split("\n").map((x) => x.trim()).filter(Boolean), env: kvParse(d.envText), headers: kvParse(d.headersText),
+    secret_command: d.secret_command || null, enabled: d.enabled, bot_ids: d.bot_ids, ...(d.secret !== null ? { secret: d.secret } : {}) };
+}
+function renderConnectors() {
+  const d = con.draft;
+  const statusOf = (c) => c.status.connected ? `<span style="color:var(--green)">● ${c.status.tools} tools</span>` : c.status.error ? '<span style="color:var(--red)">● error</span>' : '<span style="color:var(--dim2)">○</span>';
+  let right;
+  if (!d) {
+    right = `<div class="medit cform"><div class="note">Connectors give bots tools from other apps through MCP. Choose one to start:</div>
+      <div class="presets">${con.presets.map((p) => `<button data-preset="${esc(p.key)}"><span class="pn">${esc(p.label)}</span><span class="pd">${esc(p.note)}</span></button>`).join("")}</div></div>`;
+  } else {
+    const st = !d.isNew && con.list.find((c) => c.id === con.sel)?.status;
+    right = `<div class="medit cform">
+      ${d.note ? `<div class="note">${esc(d.note)}</div>` : ""}
+      <div class="grid">
+        <label>Name</label><input class="field" id="c-name" value="${esc(d.name)}" placeholder="e.g. GitHub">
+        <label>Runs as</label><div class="mtabs" style="justify-self:start"><button data-kind="http" class="${d.kind === "http" ? "on" : ""}">URL</button><button data-kind="stdio" class="${d.kind === "stdio" ? "on" : ""}">Command</button></div>
+        ${d.kind === "http"
+          ? `<label>URL</label><input class="field mono" id="c-url" value="${esc(d.url)}" placeholder="https://…/mcp">
+             <label title="One per line, Name=value">Headers</label><textarea class="field" id="c-headers" placeholder="Authorization=Bearer \${SECRET}">${esc(d.headersText)}</textarea>`
+          : `<label>Command</label><input class="field mono" id="c-command" value="${esc(d.command)}" placeholder="npx, docker, uvx…">
+             <label title="One per line">Arguments</label><textarea class="field" id="c-args">${esc(d.argsText)}</textarea>
+             <label title="One per line, NAME=value">Environment</label><textarea class="field" id="c-env" placeholder="API_TOKEN=\${SECRET}">${esc(d.envText)}</textarea>`}
+        <label>Secret</label><input class="field" id="c-secret" type="password" autocomplete="off" value="${esc(d.secret || "")}" placeholder="${d.secret_set ? "Saved. Type to replace." : "Token (optional)"}">
+        <label title="Runs on each connect, e.g. gh auth token. Used when no secret is saved.">Or command</label><input class="field mono" id="c-secretcmd" value="${esc(d.secret_command || "")}" placeholder="gh auth token">
+        <label>Bots</label><div class="checks">${side.bots.map((b) => `<label><input type="checkbox" data-cbot="${b.id}" ${d.bot_ids.includes(b.id) ? "checked" : ""}>${esc(b.name)}</label>`).join("") || '<span class="note">No bots yet</span>'}</div>
+        <label>Enabled</label><label style="font-size:13px"><input type="checkbox" id="c-enabled" ${d.enabled ? "checked" : ""}> Bots can use it</label>
+      </div>
+      <div class="note">${esc(d.secret_hint || "")} The secret replaces <span class="mono">\${SECRET}</span> in headers or environment. It is stored only on this Mac and never shown again.</div>
+      <div class="bar"><button class="btn primary sm" id="c-save" ${con.busy ? "disabled" : ""}>${d.isNew ? "Add" : "Save"}</button>
+        ${d.isNew ? "" : `<button class="btn sm" id="c-test" ${con.busy ? "disabled" : ""}>Test connection</button><button class="btn danger sm" id="c-delete">Remove</button>`}
+        <span id="c-msg" style="font-size:12px;color:var(--muted2)">${st && st.error ? `<span style="color:var(--red)">${esc(st.error)}</span>` : ""}</span></div>
+      ${con.test ? (con.test.ok
+        ? `<div class="note">Connected. ${con.test.tools.length} tools: <span style="color:var(--green)">read-only</span> ones run on their own; <span style="color:var(--amber)">others</span> ask you first unless the bot is on Auto.</div>
+           <div class="tools">${con.test.tools.map((t) => `<span class="${t.read_only ? "ro" : "rw"}" title="${esc(t.description)}">${t.read_only ? "◦" : "●"} ${esc(t.name)}</span>`).join("")}</div>`
+        : `<div class="note" style="color:var(--red)">${esc(con.test.error)}</div>`) : ""}
+    </div>`;
+  }
+  $("#connectors").innerHTML = `<div class="mpanel" role="dialog" aria-label="Connectors">
+    <div class="mhead"><span class="title">Connectors</span><button class="btn sm close" id="c-close">Close</button></div>
+    <div class="mbody"><div class="mlist"><div class="mhint">Tools from other apps (MCP). Each bot only gets the connectors you tick for it.</div>
+      <button class="btn sm" id="c-new" style="margin:0 6px 8px">+ Add connector</button>
+      ${con.list.map((c) => `<button class="mfile ${c.id === con.sel ? "on" : ""}" data-cid="${c.id}"><span>${esc(c.name)}${c.enabled ? "" : " (off)"}</span><span class="sz">${statusOf(c)}</span></button>`).join("")}
+    </div>${right}</div></div>`;
+  $("#c-close").onclick = closeConnectors;
+  $("#c-new").onclick = () => { con.sel = null; con.draft = null; con.test = null; renderConnectors(); };
+  document.querySelectorAll("#connectors [data-cid]").forEach((b) => b.onclick = () => selectConnector(b.dataset.cid));
+  document.querySelectorAll("#connectors [data-preset]").forEach((b) => b.onclick = () => newFromPreset(con.presets.find((p) => p.key === b.dataset.preset)));
+  if (!d) return;
+  const bind = (id, key) => { const el = $(id); if (el) el.oninput = () => { d[key] = el.value; }; };
+  bind("#c-name", "name"); bind("#c-url", "url"); bind("#c-headers", "headersText"); bind("#c-command", "command");
+  bind("#c-args", "argsText"); bind("#c-env", "envText"); bind("#c-secret", "secret"); bind("#c-secretcmd", "secret_command");
+  $("#c-enabled").onchange = (e) => { d.enabled = e.target.checked; };
+  document.querySelectorAll("#connectors [data-kind]").forEach((b) => b.onclick = () => { d.kind = b.dataset.kind; renderConnectors(); });
+  document.querySelectorAll("#connectors [data-cbot]").forEach((b) => b.onchange = () => {
+    d.bot_ids = b.checked ? [...new Set([...d.bot_ids, b.dataset.cbot])] : d.bot_ids.filter((x) => x !== b.dataset.cbot);
+  });
+  const msg = (t, err) => { const m = $("#c-msg"); if (m) { m.textContent = t; m.style.color = err ? "var(--red)" : "var(--muted2)"; } };
+  $("#c-save").onclick = async () => {
+    try {
+      const body = connectorBody(d);
+      const c = d.isNew ? await api("/api/connectors", { method: "POST", body: JSON.stringify(body) })
+                        : await api(`/api/connectors/${con.sel}`, { method: "PATCH", body: JSON.stringify(body) });
+      con.list = await api("/api/connectors"); selectConnector(c.id); msg("Saved");
+    } catch (e) { msg(e.message, true); }
+  };
+  if ($("#c-test")) $("#c-test").onclick = async () => {
+    con.busy = true; renderConnectors(); msg("Connecting…");
+    try { con.test = await api(`/api/connectors/${con.sel}/test`, { method: "POST" }); }
+    catch (e) { con.test = { ok: false, error: e.message }; }
+    con.busy = false; con.list = await api("/api/connectors"); renderConnectors();
+  };
+  if ($("#c-delete")) $("#c-delete").onclick = async () => {
+    if (!confirm(`Remove ${d.name}? Bots lose its tools.`)) return;
+    try { await api(`/api/connectors/${con.sel}`, { method: "DELETE" }); con.list = await api("/api/connectors"); con.sel = null; con.draft = null; renderConnectors(); }
+    catch (e) { msg(e.message, true); }
+  };
+}
+$("#connectors").addEventListener("click", (e) => { if (e.target.id === "connectors") closeConnectors(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#connectors").hidden) closeConnectors(); });
+$("#connectors-row").onclick = () => openConnectors();
 
 // ---------- boot ----------
 (async () => {
