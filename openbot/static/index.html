@@ -132,7 +132,8 @@
   .md code { font: 13px var(--mono); background: var(--s3); padding: 1px 5px; border-radius: 4px; }
   .md pre { background: var(--s1); border: 1px solid var(--line2); border-radius: 8px; padding: 10px 12px; overflow-x: auto; }
   .md pre code { background: none; padding: 0; }
-  .mention { color: var(--amber); font-weight: 600; }
+  .mention { --h: 75; color: oklch(0.88 0.09 var(--h)); background: oklch(0.34 0.06 var(--h) / .55); border-radius: 4px; padding: 0 4px; font-weight: 600; white-space: nowrap; }
+  .mention.all { color: var(--amber); background: rgba(232, 177, 74, .14); }
   .peer { display: flex; flex-direction: column; gap: 8px; }
   .peer .bub { font-size: 14.5px; line-height: 1.55; color: var(--text2); padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line2); background: var(--s2); }
   .divider { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted2); }
@@ -161,7 +162,20 @@
   .composer { padding: 0 28px 22px; }
   .cbox { max-width: 680px; margin: 0 auto; border: 1px solid var(--line3); border-radius: 12px; background: var(--s2); padding: 12px 12px 10px 14px; display: flex; flex-direction: column; gap: 10px; }
   .cbox:focus-within { border-color: rgba(255,255,255,.18); }
-  #input { border: 0; background: none; outline: none; resize: none; font-size: 14.5px; min-height: 24px; max-height: 200px; padding: 0; }
+  .cinput { position: relative; }
+  #input, #input-mirror { font-size: 14.5px; line-height: 1.5; padding: 0; margin: 0; border: 0; letter-spacing: normal; }
+  #input { position: relative; display: block; width: 100%; background: none; outline: none; resize: none; min-height: 24px; max-height: 200px; color: transparent; caret-color: var(--text); }
+  #input-mirror { position: absolute; inset: 0; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden; color: var(--text); }
+  /* In the composer a chip must not change text width, or the caret drifts: no padding or bold. */
+  #input-mirror .mention { padding: 0; font-weight: inherit; box-shadow: 0 0 0 2px oklch(0.34 0.06 var(--h) / .55); }
+  #input-mirror .mention.all { box-shadow: 0 0 0 2px rgba(232, 177, 74, .14); }
+  #mention-pop { position: absolute; left: -6px; bottom: calc(100% + 14px); min-width: 260px; max-width: 360px; background: var(--s1); border: 1px solid var(--line3); border-radius: 10px; padding: 4px; box-shadow: 0 16px 40px rgba(0,0,0,.45); z-index: 20; }
+  #mention-pop[hidden] { display: none; }
+  #mention-pop .opt { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 8px; border: 0; border-radius: 7px; background: none; text-align: left; }
+  #mention-pop .opt.on { background: var(--s4); }
+  #mention-pop .nm { font-size: 13px; font-weight: 600; color: var(--text); }
+  #mention-pop .rl { font-size: 11.5px; color: var(--muted2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #mention-pop .hint { font: 500 10px var(--mono); color: var(--dim2); padding: 4px 8px 2px; }
   #input::placeholder { color: var(--dim); }
   .crow { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted2); }
   .cchip { padding: 3px 8px; border-radius: 5px; background: var(--s5); border: 0; color: var(--muted2); font-size: 12px; }
@@ -249,7 +263,7 @@
   <div class="meta" id="meta"></div>
   <div class="composer">
     <div class="cbox">
-      <textarea id="input" rows="1" placeholder="Message…"></textarea>
+      <div class="cinput"><div id="input-mirror" aria-hidden="true"></div><textarea id="input" rows="1" placeholder="Message…"></textarea><div id="mention-pop" role="listbox" hidden></div></div>
       <div class="crow" id="crow"></div>
     </div>
   </div>
@@ -307,14 +321,28 @@ function modelOptions(selected) {
   return `<option value="">Default (${esc(modelLabel(MODELS.default))})</option>` +
     MODELS.models.map((m) => `<option value="${m.id}" title="${esc(m.note)}" ${m.id === selected ? "selected" : ""}>${esc(m.label)}</option>`).join("");
 }
-function md(text) {
-  let html = marked.parse(text || "");
-  if (view && view.kind === "group") {
-    for (const n of [...view.members.map((m) => m.name), "everyone", "all"]) {
-      html = html.replace(new RegExp("@" + escRe(n) + "\\b", "gi"), (m) => `<span class="mention">${m}</span>`);
-    }
-  }
-  return html;
+function md(text) { return highlightMentions(marked.parse(text || "")); }
+
+// ---------- @mentions: chips in the color of the bot's tile ----------
+const ALL_WORDS = ["everyone", "all"];
+function mentionRe() {
+  const names = [...side.bots.map((b) => b.name), ...ALL_WORDS].sort((a, b) => b.length - a.length);
+  return new RegExp("@(" + names.map(escRe).join("|") + ")(?![\\w-])", "gi");
+}
+function mentionChip(raw, name) {
+  if (ALL_WORDS.includes(name.toLowerCase())) return `<span class="mention all">${raw}</span>`;
+  const bot = side.bots.find((b) => b.name.toLowerCase() === name.toLowerCase());
+  return `<span class="mention" style="--h:${hueOf(bot ? bot.name : name)}" title="${esc(bot ? bot.role || bot.name : name)}">${raw}</span>`;
+}
+// Works on already-escaped HTML; skips tags and code so attributes and code samples stay intact.
+function highlightMentions(html) {
+  if (!side.bots.length || !html.includes("@")) return html;
+  const re = mentionRe();
+  let inCode = 0;
+  return html.split(/(<[^>]+>)/).map((part) => {
+    if (part.startsWith("<")) { if (/^<code\b/i.test(part)) inCode++; else if (/^<\/code>/i.test(part)) inCode = Math.max(0, inCode - 1); return part; }
+    return inCode ? part : part.replace(re, (m, n) => mentionChip(m, n));
+  }).join("");
 }
 function botStatus(b) {
   if (b.pending) return ["Waiting on you", AMBER, false];
@@ -457,7 +485,7 @@ function buildItems(messages) {
 
 // ---------- item renderers (return HTML; toggles use data-t) ----------
 function meHtml(text, at, queued = false) {
-  return `<div class="me ${queued ? "queued" : ""}"><span class="lbl">YOU · ${queued ? "QUEUED" : esc(fmtTime(at))}</span><div class="bub">${esc(text)}</div></div>`;
+  return `<div class="me ${queued ? "queued" : ""}"><span class="lbl">YOU · ${queued ? "QUEUED" : esc(fmtTime(at))}</span><div class="bub">${highlightMentions(esc(text))}</div></div>`;
 }
 function dividerHtml(text) { return `<div class="divider"><span>${esc(text)}</span></div>`; }
 function peerHtml(it, toName) {
@@ -757,7 +785,60 @@ function onGroupEvent(ev) {
 }
 
 // ---------- composer ----------
-function autosize() { const i = $("#input"); i.style.height = "auto"; i.style.height = Math.min(i.scrollHeight, 200) + "px"; }
+function autosize() {
+  const i = $("#input"); i.style.height = "auto"; i.style.height = Math.min(i.scrollHeight, 200) + "px";
+  syncMirror();
+}
+// The textarea's text is transparent; a mirror behind it draws the same text with mention chips.
+function syncMirror() {
+  const i = $("#input"), m = $("#input-mirror");
+  m.innerHTML = highlightMentions(esc(i.value)) + "\n";
+  m.scrollTop = i.scrollTop;
+}
+
+// ---------- @ autocomplete ----------
+const pop = { open: false, items: [], idx: 0, start: 0 };
+function mentionCandidates() {
+  if (!view) return [];
+  const bots = view.kind === "group" ? view.members : side.bots.filter((b) => b.id !== view.id);
+  const out = bots.map((b) => ({ name: b.name, role: b.role || modelLabel(b.model), bot: true }));
+  if (view.kind === "group") out.push({ name: "everyone", role: "Every bot in this group", bot: false });
+  return out;
+}
+function updateMentionPop() {
+  const i = $("#input"), before = i.value.slice(0, i.selectionStart);
+  const m = before.match(/(^|\s)@([\w-]*)$/);
+  if (!m || i.selectionStart !== i.selectionEnd) return closeMentionPop();
+  const q = m[2].toLowerCase();
+  const all = mentionCandidates();
+  const items = [...all.filter((c) => c.name.toLowerCase().startsWith(q)), ...all.filter((c) => !c.name.toLowerCase().startsWith(q) && c.name.toLowerCase().includes(q))];
+  if (!items.length) return closeMentionPop();
+  const prev = pop.open && pop.items[pop.idx] && pop.items[pop.idx].name;
+  Object.assign(pop, { open: true, items, start: before.length - m[2].length - 1, idx: Math.max(0, items.findIndex((c) => c.name === prev)) });
+  renderMentionPop();
+}
+function renderMentionPop() {
+  const el = $("#mention-pop");
+  el.hidden = false;
+  el.innerHTML = `<div class="hint">${view.kind === "group" ? "MENTION IN THIS GROUP" : "MENTION A TEAMMATE"} · ↑↓ ⇥</div>` + pop.items.map((c, k) =>
+    `<button class="opt ${k === pop.idx ? "on" : ""}" role="option" data-k="${k}">${c.bot ? tile(c.name, 22, 6, 9) : '<div class="tile" style="width:22px;height:22px;border-radius:6px;background:var(--s5);color:var(--amber);font-size:11px">@</div>'}
+      <span style="display:flex;flex-direction:column;min-width:0"><span class="nm">@${esc(c.name)}</span><span class="rl">${esc(c.role)}</span></span></button>`).join("");
+  el.querySelectorAll(".opt").forEach((b) => {
+    b.onmousedown = (e) => e.preventDefault();  // keep focus in the textarea
+    b.onclick = () => chooseMention(+b.dataset.k);
+  });
+}
+function closeMentionPop() { pop.open = false; $("#mention-pop").hidden = true; }
+function chooseMention(k) {
+  const i = $("#input"), c = pop.items[k];
+  if (!c) return;
+  const after = i.value.slice(i.selectionStart).replace(/^[\w-]*/, "");  // drop the rest of a half-typed word
+  const add = `@${c.name} `;
+  i.value = i.value.slice(0, pop.start) + add + after.replace(/^ /, "");
+  const caret = pop.start + add.length;
+  i.setSelectionRange(caret, caret); i.focus();
+  closeMentionPop(); autosize();
+}
 async function send() {
   const text = $("#input").value.trim();
   if (!text || !view) return;
@@ -766,8 +847,21 @@ async function send() {
     await api(view.kind === "bot" ? `/api/bots/${view.id}/messages` : `/api/groups/${view.id}/messages`, { method: "POST", body: JSON.stringify({ text }) });
   } catch (e) { sys(e.message, true); $("#input").value = text; autosize(); }
 }
-$("#input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
-$("#input").addEventListener("input", autosize);
+$("#input").addEventListener("keydown", (e) => {
+  if (pop.open) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); pop.idx = (pop.idx + (e.key === "ArrowDown" ? 1 : -1) + pop.items.length) % pop.items.length; renderMentionPop(); return;
+    }
+    if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); chooseMention(pop.idx); return; }
+    if (e.key === "Escape") { e.preventDefault(); closeMentionPop(); return; }
+  }
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+});
+$("#input").addEventListener("input", () => { autosize(); updateMentionPop(); });
+$("#input").addEventListener("click", updateMentionPop);
+$("#input").addEventListener("keyup", (e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") updateMentionPop(); });
+$("#input").addEventListener("scroll", () => { $("#input-mirror").scrollTop = $("#input").scrollTop; });
+$("#input").addEventListener("blur", () => setTimeout(closeMentionPop, 100));
 
 // ---------- create bot / group ----------
 $("#presets").innerHTML = PRESETS.map(([n], i) => `<button class="chip" data-i="${i}">${n}</button>`).join("");
