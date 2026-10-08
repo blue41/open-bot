@@ -9,6 +9,9 @@ dependencies = [
     "uvicorn[standard]>=0.30",
     "croniter>=2.0",
     "mcp>=2.3,<3",
+    # Screen control on macOS (screenshots, mouse, keyboard) for bots with "Use this Mac" on.
+    "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'",
+    "pyobjc-framework-ApplicationServices>=10; sys_platform == 'darwin'",
     "cryptography>=42",  # LAN mode's self-signed HTTPS certificate (openbot/tls.py)
 ]
 

@@ -90,6 +90,10 @@
   header .nm { font-size: 17px; font-weight: 600; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
   header .role { font-size: 12.5px; color: var(--muted2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 560px; }
   .hright { margin-left: auto; display: flex; align-items: center; gap: 10px; flex: none; }
+  header { flex-wrap: wrap; row-gap: 10px; }
+  header .who { min-width: 160px; }
+  .hright { flex-wrap: wrap; justify-content: flex-end; }
+  body.with-browser .hright .label { display: none; }
   .seg { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--s3); border: 1px solid var(--line); }
   .seg button { padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 500; border: 0; background: none; color: var(--muted); }
   .seg button.on { background: var(--text); color: #141312; }
@@ -152,7 +156,21 @@
   .card { border: 1px solid var(--amber-line); border-radius: 10px; padding: 12px 14px; background: oklch(0.21 0.02 75); display: flex; flex-direction: column; gap: 8px; }
   .card .why { font-size: 12px; color: oklch(0.85 0.1 75); }
   .card pre { margin: 0; font: 12.5px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text2); }
-  .card .acts { display: flex; gap: 8px; }
+  .card .acts { display: flex; gap: 8px; align-items: center; }
+  .card .who { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); }
+  .card .who b { font-weight: 600; }
+  .card .ctx { font-size: 12px; color: var(--muted2); }
+  .card .ctx a { color: inherit; text-decoration: underline; text-decoration-color: var(--dim); cursor: pointer; }
+  .card.flash { animation: flash 1.6s ease-out; }
+  @keyframes flash { 0%, 30% { box-shadow: 0 0 0 3px oklch(0.75 0.13 75 / .7); } 100% { box-shadow: 0 0 0 0 transparent; } }
+  #needs-you { margin: 0 10px 10px; }
+  #needs-you .nyhead { display: flex; align-items: center; gap: 8px; font: 600 10.5px var(--mono); letter-spacing: .06em; color: var(--amber); padding: 4px 6px 6px; }
+  #needs-you .nyhead .n { background: var(--amber); color: #141312; border-radius: 9px; padding: 0 6px; font-size: 10px; }
+  #needs-you .ny { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--amber-line); background: oklch(0.21 0.02 75); margin-bottom: 4px; }
+  #needs-you .ny:hover { background: oklch(0.24 0.03 75); }
+  #needs-you .ny .t { display: flex; flex-direction: column; min-width: 0; }
+  #needs-you .ny .a { font-size: 12.5px; color: var(--text); font-weight: 600; }
+  #needs-you .ny .b { font: 11px var(--mono); color: var(--muted2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sys { font-size: 12px; color: var(--dim); text-align: center; }
   .sys.err { color: var(--red); }
   .empty { margin: 12vh auto 0; text-align: center; color: var(--muted2); max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13.5px; }
@@ -234,6 +252,10 @@
   #browser-panel .burl { margin: 12px 16px 0; padding: 6px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line2); font: 12px var(--mono); color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #browser-panel .bview { flex: 1; min-height: 0; padding: 12px 16px 16px; display: flex; align-items: flex-start; justify-content: center; }
   #browser-panel img { max-width: 100%; max-height: 100%; border-radius: 8px; border: 1px solid var(--line2); background: #fff; }
+  .shotlink { cursor: pointer; text-decoration: underline; text-decoration-color: var(--dim); text-underline-offset: 2px; }
+  .pshot { position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--line2); background: var(--bg); min-height: 40px; display: flex; }
+  .pshot img { width: 100%; display: block; }
+  .pshot .mark { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; border: 2px solid var(--amber); box-shadow: 0 0 0 3px rgba(0,0,0,.45), 0 0 0 9999px rgba(0,0,0,.18); pointer-events: none; }
   #browser-panel .bempty { margin: auto; text-align: center; color: var(--muted2); font-size: 13px; max-width: 280px; line-height: 1.5; }
   @media (max-width: 1100px) { body.with-browser { grid-template-columns: 268px minmax(0, 1fr) 360px; } }
   @media (max-width: 760px) {
@@ -250,6 +272,7 @@
 <aside>
   <a class="brand" id="brand" href="/#main" title="Go to your main bot"><span class="dot" id="dot" style="width:8px;height:8px"></span><b>Open Bot</b></a>
   <div class="nav">
+    <div id="needs-you"></div>
     <div id="nav-main"></div>
     <div class="sechead label"><span>Specialists</span><button class="plus" id="new-bot" title="New bot">+</button></div>
     <div class="form" id="bot-form">
@@ -382,6 +405,7 @@ let sideTimer = null;
 const refreshSidebar = () => { clearTimeout(sideTimer); sideTimer = setTimeout(loadSidebar, 250); };
 async function loadSidebar() {
   side = await api("/api/sidebar");
+  renderNeedsYou();
   const act = (k, id) => view && view.kind === k && view.id === id ? "active" : "";
   const main = side.bots.find((b) => b.is_main);
   if (main) {
@@ -456,8 +480,20 @@ function stepFor(b) {
     schedule_routine: ["routine", `${i.name || ""} · ${i.cron || ""}`],
     ask_user: ["ask you", i.question || ""],
   };
+  if (b.toolset_name === "computer" || b.name === "computer") return { id: b.id, tool: "screen", arg: screenLabel(b.toolset_name ? b.name : i.action, i), res: null, err: false, full: "" };
+  if (b.name === "mac") map.mac = ["mac", i.command === "applescript" ? `AppleScript: ${i.script || ""}` : [i.command, i.app, i.url || i.path].filter(Boolean).join(" ")];
   const [tool, arg] = map[b.name] || [b.name, JSON.stringify(i)];
   return { id: b.id, tool, arg, res: null, err: false, full: "" };
+}
+function screenLabel(action, i) {
+  const at = i.coordinate ? ` at ${i.coordinate.join(", ")}` : "";
+  if (/click/.test(action || "")) return `${action.replace(/_/g, " ")}${at}${i.text ? ` + ${i.text}` : ""}`;
+  if (action === "type") return `type "${String(i.text || "").slice(0, 80)}"`;
+  if (action === "key" || action === "hold_key") return `press ${i.text || ""}`;
+  if (action === "scroll") return `scroll ${i.scroll_direction || ""}${at}`;
+  if (action === "left_click_drag") return `drag ${i.start_coordinate} → ${i.coordinate}`;
+  if (action === "zoom") return `zoom ${(i.region || []).join(", ")}`;
+  return String(action || "").replace(/_/g, " ");
 }
 function resultSummary(raw, err) {
   if (err) return /declined/i.test(raw) ? "declined" : "error";
@@ -473,7 +509,7 @@ function buildItems(messages) {
       if (typeof m.content === "string") {
         const c = m.content; let mm;
         if ((mm = c.match(/^\[Message from your teammate bot '([^']+)'\]: ([\s\S]*)$/))) {
-          items.push({ kind: "peer", from: mm[1], text: mm[2].replace(/\n\n'[^']+' is waiting for your answer\.[\s\S]*$/, ""), at: m.created_at });
+          items.push({ kind: "peer", from: mm[1], text: mm[2].replace(/\n\n'[^']+' is waiting for your answer\.[\s\S]*$/, "").replace(/\n\n\(Report back: [\s\S]*$/, ""), at: m.created_at });
         } else if ((mm = c.match(/^\[Scheduled routine '([^']+)' fired/))) {
           items.push({ kind: "divider", text: `Routine “${mm[1]}” started`, at: m.created_at });
         } else if ((mm = c.match(/^\[Note: ([\s\S]*)\]$/))) {
@@ -492,6 +528,8 @@ function buildItems(messages) {
         const s = byId[b.tool_use_id]; if (!s) continue;
         const raw = typeof b.content === "string" ? b.content : (b.content || []).map((x) => x.text || "").join(" ");
         s.err = !!b.is_error; s.res = resultSummary(raw, s.err); s.full = raw.slice(0, 2000);
+        const img = Array.isArray(b.content) && b.content.find((x) => x.type === "image" && x.source && x.source.data);
+        if (img) { s.res = "screenshot ↗"; s.full = "Show this screenshot"; s.img = img.source.data; }
       }
       continue;
     }
@@ -545,7 +583,7 @@ function replyHtml(it, name, running = false) {
     else { icon = `<span style="color:${GREEN}">✓</span>`; label = `Ran ${n} step${plural} · ${tools}`; }
     const resText = (s, st) => st === "waiting" ? (s.tool === "ask you" ? "waiting for your answer" : "needs your approval") : st === "running" ? "running…" : st === "skipped" ? "not run" : s.res;
     h += `<div class="steps"><div class="shead" data-t="${key}s">${icon}<span>${esc(label)}</span><span class="det">${o ? "hide" : "details"}</span></div>`;
-    if (o) h += `<div class="srows">${it.steps.map((s, i) => `<div class="srow"><span class="t">${esc(s.tool)}</span><span class="a" title="${esc(s.arg)}">${esc(s.arg)}</span><span class="r ${states[i] === "error" ? "err" : ""}" style="${states[i] === "waiting" ? "color:var(--amber)" : ""}" title="${esc(s.full)}">${esc(resText(s, states[i]))}</span></div>`).join("")}</div>`;
+    if (o) h += `<div class="srows">${it.steps.map((s, i) => `<div class="srow"><span class="t">${esc(s.tool)}</span><span class="a" title="${esc(s.arg)}">${esc(s.arg)}</span><span class="r ${states[i] === "error" ? "err" : ""} ${s.img ? "shotlink" : ""}" ${s.img ? `data-shot="${shots.push(s.img) - 1}"` : ""} style="${states[i] === "waiting" ? "color:var(--amber)" : ""}" title="${esc(s.full)}">${esc(resText(s, states[i]))}</span></div>`).join("")}</div>`;
     h += `</div>`;
   }
   for (const x of it.handoffs) h += `<span class="pill">↳ ${esc(x)}</span>`;
@@ -560,16 +598,54 @@ function itemsHtml(items, botName, runningLast = false) {
     return replyHtml(it, botName, runningLast && i === items.length - 1);
   }).join("");
 }
+// Everything waiting on the user, across all bots, at the top of the sidebar. Clicking one opens
+// the chat where the work was asked for (its card is there too) and highlights the card.
+function renderNeedsYou() {
+  const items = side.needs_you || [];
+  document.title = items.length ? `(${items.length}) Open Bot` : "Open Bot";
+  $("#needs-you").innerHTML = items.length ? `<div class="nyhead">NEEDS YOU <span class="n">${items.length}</span></div>` +
+    items.map((p) => `<button class="ny" data-ny="${p.id}" data-home="${esc(p.home || `bot:${p.bot_id}`)}" title="${esc(p.summary || "")}">${tile(p.bot, 22, 6, 9)}
+      <span class="t"><span class="a">${esc(p.bot)} ${p.kind === "question" ? "has a question" : "wants approval"}</span>
+      <span class="b">${esc(p.requested_by ? `for ${p.requested_by} · ` : "")}${esc(p.summary || "")}</span></span></button>`).join("") : "";
+  document.querySelectorAll("[data-ny]").forEach((b) => b.onclick = () => goToPending(b.dataset.home, b.dataset.ny));
+}
+async function goToPending(home, pid) {
+  const [kind, id] = home.split(":");
+  if (!(view && view.kind === kind && view.id === id)) await open(kind, id);
+  const card = document.querySelector(`[data-pid="${pid}"]`);
+  if (card) { card.scrollIntoView({ behavior: "smooth", block: "center" }); card.classList.remove("flash"); void card.offsetWidth; card.classList.add("flash"); }
+}
+function pendingContext(p) {
+  // Shown when the card belongs to a teammate's work rather than this chat's own bot.
+  const here = view.kind === "bot" ? view.id : null;
+  if (p.bot_id === here && !p.requested_by) return "";
+  const parts = [];
+  if (p.requested_by) parts.push(`working on ${p.requested_by === (view.bot && view.bot.name) ? "your request through " + esc(p.requested_by) : esc(p.requested_by) + "'s request"}`);
+  if (p.task) parts.push(`“${esc(p.task.replace(/^From [^:]+:\s*/, "").slice(0, 90))}”`);
+  if (p.bot_id !== here) parts.push(`<a data-openbot="${p.bot_id}">open ${esc(p.bot)}'s chat</a>`);
+  return parts.length ? `<div class="ctx">${parts.join(" · ")}</div>` : "";
+}
 function pendingHtml(p) {
   const who = p.bot || (view.bot && view.bot.name) || "Bot";
+  const teammate = view.kind === "group" || (p.bot_id && view.bot && p.bot_id !== view.bot.id);
+  const head = (verb) => teammate
+    ? `<div class="who">${tile(who, 20, 5, 8.5)}<span><b>${esc(who)}</b> ${verb}</span></div>${pendingContext(p)}`
+    : `<div class="why">${esc(who)} ${verb}</div>${pendingContext(p)}`;
   if (p.kind === "question") {
-    return `<div class="card" data-pid="${p.id}"><div class="why">${esc(who)} has a question</div><div style="white-space:pre-wrap">${esc(p.reason)}</div>
+    return `<div class="card" data-pid="${p.id}">${head("has a question")}<div style="white-space:pre-wrap">${esc(p.reason)}</div>
       <div style="display:flex;gap:8px"><input class="field" style="flex:1" placeholder="Your answer"><button class="btn primary sm" data-answer>Answer</button></div></div>`;
   }
+  if (p.tool_name === "computer") {
+    const c = p.tool_input.coordinate || p.tool_input.start_coordinate;
+    return `<div class="card" data-pid="${p.id}">${head("needs your approval")}<div class="why">${esc(p.reason)}</div>
+      ${c ? `<div class="pshot" data-pshot="${esc(p.bot_id || (side.bots.find((x) => x.name === p.bot) || view.bot || {}).id || "")}" data-x="${c[0]}" data-y="${c[1]}"><span class="mempty">Loading the screen…</span></div>` : ""}
+      <div class="acts"><button class="btn primary sm" data-decide="approve">Approve</button><button class="btn danger sm" data-decide="deny">Deny</button></div></div>`;
+  }
   const what = p.tool_name === "bash" ? p.tool_input.command
+    : p.tool_name === "mac" ? (p.tool_input.command === "applescript" ? p.tool_input.script : [p.tool_input.command, p.tool_input.app, p.tool_input.url || p.tool_input.path].filter(Boolean).join(" "))
     : p.tool_name === "run_with_secrets" ? `# with ${(p.tool_input.secrets || []).join(", ")}\n${p.tool_input.command || ""}`
     : JSON.stringify(p.tool_input, null, 2);
-  return `<div class="card" data-pid="${p.id}"><div class="why">${esc(who)} wants to run ${esc(p.tool_name)} · ${esc(p.reason)}</div><pre>${esc(what)}</pre>
+  return `<div class="card" data-pid="${p.id}">${head(`wants to run ${esc(p.tool_name)}`)}<div class="why">${esc(p.reason)}</div><pre>${esc(what)}</pre>
     <div class="acts"><button class="btn primary sm" data-decide="approve">Approve</button><button class="btn danger sm" data-decide="deny">Deny</button></div></div>`;
 }
 function liveHtml(key, l) {
@@ -584,6 +660,7 @@ function render(toBottom = false) {
   if (!view) return;
   const sc = $("#scroll");
   const nearBottom = toBottom || sc.scrollHeight - sc.scrollTop - sc.clientHeight < 120;
+  shots.length = 0;
   if (view.kind === "bot") renderBotView(); else renderGroupView();
   bindTranscript();
   if (nearBottom) sc.scrollTop = sc.scrollHeight;
@@ -595,11 +672,12 @@ function renderBotView() {
     <div class="who"><span class="nm">${esc(b.name)}${b.is_main ? ' <span class="tag">MAIN</span>' : ""}<button class="iconbtn" id="editbot" title="Rename or change role">✎</button>
       <span class="status"><span class="dot ${view.status === "running" ? "pulse" : ""}" style="background:${view.status === "running" ? GREEN : view.status.startsWith("awaiting") ? AMBER : view.status === "error" ? "var(--red)" : GREY}"></span>${esc(STATUS_TEXT[view.status] || view.status)}</span></span>
       <span class="role">${esc(b.role || "")}</span></div>
-    <div class="hright"><button class="btn sm ${br.botId === b.id ? "on" : ""}" id="openbrowser" title="Watch ${esc(b.name)}'s web browser live">Browser</button><button class="btn sm" id="openmemory" title="What ${esc(b.name)} remembers, and team memory">Memory</button>${b.is_main ? "" : '<button class="btn sm" id="makemain" title="Lead its groups and get unaddressed group messages">Make main</button>'}
+    <div class="hright"><button class="btn sm ${b.mac_control ? "on" : ""}" id="maccontrol" title="${b.mac_control ? `${esc(b.name)} can open apps and see, click and type on this Mac. Click to turn off.` : `Let ${esc(b.name)} operate this Mac: open apps, see the screen, click and type.`}">${b.mac_control ? "● Uses this Mac" : "Use this Mac"}</button><button class="btn sm ${br.botId === b.id ? "on" : ""}" id="openbrowser" title="Watch ${esc(b.name)}'s browser and screen live">Watch</button><button class="btn sm" id="openmemory" title="What ${esc(b.name)} remembers, and team memory">Memory</button>${b.is_main ? "" : '<button class="btn sm" id="makemain" title="Lead its groups and get unaddressed group messages">Make main</button>'}
       <span class="label">Autonomy</span><div class="seg">${AUTONOMY.map(([v, l, t]) => `<button data-auto="${v}" title="${esc(t)}" class="${v === b.autonomy ? "on" : ""}">${l}</button>`).join("")}</div></div>`;
   $("#editbot").onclick = () => editBot(b);
   $("#openmemory").onclick = () => openMemory(b.id);
-  $("#openbrowser").onclick = () => br.botId === b.id ? closeBrowser(true) : openBrowser(b.id);
+  $("#openbrowser").onclick = () => br.botId === b.id ? closeBrowser(true) : openBrowser(b.id, agentShotMode(b.id));
+  $("#maccontrol").onclick = () => toggleMacControl(b);
   if ($("#makemain")) $("#makemain").onclick = async () => { await api(`/api/bots/${b.id}`, { method: "PATCH", body: JSON.stringify({ is_main: true }) }); await reloadBot(); };
   document.querySelectorAll("[data-auto]").forEach((x) => x.onclick = () => setAutonomy(x.dataset.auto));
   renderRoutines();
@@ -668,15 +746,42 @@ function renderGroupView() {
   if (!h) h = `<div class="empty"><div class="stack">${view.members.map((m) => tile(m.name, 40, 10, 13)).join("")}</div><b style="margin-top:8px">${esc(g.name)}</b><span>Everyone here sees every message. ${lead ? `${esc(lead.name)} answers by default;` : ""} @mention a bot to bring it in, and bots can @mention each other.</span></div>`;
   $("#transcript").innerHTML = h;
 }
+async function fillPendingShots() {
+  for (const el of document.querySelectorAll("[data-pshot]")) {
+    if (el.dataset.done) continue;
+    el.dataset.done = "1";
+    let r = null; try { r = await api(`/api/bots/${el.dataset.pshot}/screen`); } catch {}
+    if (!r || !r.jpeg) { el.innerHTML = '<span class="mempty">No screenshot yet.</span>'; continue; }
+    el.innerHTML = `<img src="data:image/jpeg;base64,${r.jpeg}"><span class="mark"></span>`;
+    const img = el.querySelector("img");
+    img.onload = () => {
+      const m = el.querySelector(".mark");
+      m.style.left = `${(100 * +el.dataset.x) / img.naturalWidth}%`;
+      m.style.top = `${(100 * +el.dataset.y) / img.naturalHeight}%`;
+    };
+  }
+}
+function addPending(item) {
+  if (view.pending.some((p) => p.id === item.id)) return;
+  view.pending.push(item); render(true);
+}
 function bindTranscript() {
+  fillPendingShots();
+  document.querySelectorAll("[data-openbot]").forEach((a) => a.onclick = () => open("bot", a.dataset.openbot));
+  document.querySelectorAll("[data-shot]").forEach((x) => x.onclick = () => showShot(shots[+x.dataset.shot]));
   document.querySelectorAll("#transcript [data-t]").forEach((t) => t.onclick = () => { ui.open[t.dataset.t] = !ui.open[t.dataset.t]; render(); });
   document.querySelectorAll("#transcript [data-act]").forEach((t) => t.onclick = () => toggleThread(t.dataset.act));
   document.querySelectorAll("#transcript .card").forEach((card) => {
     const pid = card.dataset.pid;
     card.querySelectorAll("[data-decide]").forEach((btn) => btn.onclick = async () => {
       card.querySelectorAll("button").forEach((x) => x.disabled = true);
-      try { await api(`/api/pending/${pid}`, { method: "POST", body: JSON.stringify({ decision: btn.dataset.decide }) }); }
-      catch (e) { sys(e.message, true); card.querySelectorAll("button").forEach((x) => x.disabled = false); }
+      const p = view.pending.find((x) => x.id === pid) || {};
+      try {
+        await api(`/api/pending/${pid}`, { method: "POST", body: JSON.stringify({ decision: btn.dataset.decide }) });
+        const name = p.bot || (view.bot && view.bot.name) || "The bot";
+        sys(btn.dataset.decide === "approve" ? `Approved. ${name} is continuing${p.requested_by ? ` and will report back to ${p.requested_by}` : ""}.`
+                                              : `Denied. ${name} will try another way.`);
+      } catch (e) { sys(e.message, true); card.querySelectorAll("button").forEach((x) => x.disabled = false); }
     });
     const ans = card.querySelector("[data-answer]");
     if (ans) {
@@ -771,18 +876,19 @@ function onDmEvent(ev) {
       if (m.role === "user" && typeof m.content === "string") { const i = ui.queued.indexOf(m.content); if (i >= 0) ui.queued.splice(i, 1); }
       render(); break;
     }
-    case "pending": view.pending.push(ev.item); render(true); break;
+    case "pending": addPending(ev.item); break;
     case "pending_resolved": view.pending = view.pending.filter((p) => p.id !== ev.id); render(); break;
     case "status": view.status = ev.status; if (ev.status === "running") ui.notices = []; else delete live.dm; render(); break;
     case "usage": $("#meta").textContent = `${modelLabel(ev.model)} · in ${ev.input_tokens} · cache read ${ev.cache_read_input_tokens} · cache write ${ev.cache_creation_input_tokens} · out ${ev.output_tokens}`; break;
     case "routine_created": reloadBot(); break;
+    case "screen": onScreen(ev.bot_id || view.id); break;
     case "notice": sys(ev.message); break;
     case "error": delete live.dm; render(); sys(ev.message, true); break;
   }
 }
 async function onActivityEvent(ev) {
   // A teammate request or routine run on this bot (not its DM).
-  if (ev.type === "pending") { view.pending.push(ev.item); render(true); return; }
+  if (ev.type === "pending") { addPending(ev.item); return; }
   if (ev.type === "pending_resolved") { view.pending = view.pending.filter((p) => p.id !== ev.id); render(); return; }
   if (!["message", "status"].includes(ev.type)) return;
   let s = view.activity.find((x) => x.id === ev.session_id);
@@ -810,8 +916,9 @@ function onGroupEvent(ev) {
       if (ev.status !== "running") delete live[ev.bot_id];
       render(); break;
     }
-    case "pending": view.pending.push({ ...ev.item, bot: ev.bot }); render(true); break;
+    case "pending": addPending({ bot: ev.bot, ...ev.item }); break;
     case "pending_resolved": view.pending = view.pending.filter((p) => p.id !== ev.id); render(); break;
+    case "screen": onScreen(ev.bot_id); break;
     case "usage": $("#meta").textContent = `${ev.bot} (${modelLabel(ev.model)}) · in ${ev.input_tokens} · cache read ${ev.cache_read_input_tokens} · out ${ev.output_tokens}`; break;
     case "error": delete live[ev.bot_id]; render(); sys(`${ev.bot}: ${ev.message}`, true); break;
   }
@@ -820,12 +927,15 @@ function onGroupEvent(ev) {
 // ---------- live browser panel ----------
 // Watches a bot's headless Chrome (view-only). Frames arrive over SSE as JPEGs, only when the
 // page changes. Opens on its own when the bot starts using its browser, unless you closed it.
-const br = { botId: null, es: null, dismissed: false, url: "", title: "", img: null, state: "connecting" };
-function openBrowser(botId) {
-  if (br.botId === botId && br.es) return;
+const br = { botId: null, es: null, dismissed: false, url: "", title: "", img: null, state: "connecting", mode: "browser", screen: null, screenAt: null };
+const shots = [];  // screenshots referenced from step rows (index -> base64)
+function agentShotMode(botId) { return br.screenFor === botId ? "screen" : "browser"; }
+function openBrowser(botId, mode = "browser") {
+  if (br.botId === botId && br.es) { if (br.mode !== mode) { br.mode = mode; renderBrowser(true); } return; }
   closeBrowser();
-  Object.assign(br, { botId, url: "", title: "", img: null, state: "connecting" });
+  Object.assign(br, { botId, url: "", title: "", img: null, state: "connecting", mode });
   document.body.classList.add("with-browser");
+  if (mode === "screen") loadScreen(botId);
   renderBrowser();
   br.es = new EventSource(`/api/bots/${botId}/browser/stream`);
   br.es.onmessage = (e) => {
@@ -845,12 +955,47 @@ function closeBrowser(byUser = false) {
   document.body.classList.remove("with-browser");
   if (was && view && view.kind === "bot") render();
 }
+async function loadScreen(botId) {
+  try {
+    const r = await api(`/api/bots/${botId}/screen`);
+    if (br.botId === botId) { br.screen = r.jpeg; br.screenAt = r.at; renderBrowser(true); }
+  } catch {}
+}
+function onScreen(botId) {
+  br.screenFor = botId;
+  if (br.botId === botId) { if (br.mode !== "screen") br.mode = "screen"; loadScreen(botId); }
+  else if (!br.dismissed) openBrowser(botId, "screen");
+}
+function showShot(b64) {
+  const botId = (view && view.kind === "bot") ? view.id : br.botId;
+  if (!botId) return;
+  if (br.botId !== botId) openBrowser(botId, "screen"); else br.mode = "screen";
+  br.screen = b64; br.screenAt = null; renderBrowser(true);
+}
+async function toggleMacControl(b) {
+  if (!b.mac_control && !confirm(`Let ${b.name} operate this Mac?\n\n${b.name} will be able to open apps and websites, run AppleScript, take screenshots, and move the mouse and type on your real screen. ` +
+      `Anything that clicks, types or changes things asks you first, unless ${b.name} is on Auto. Screenshots of your screen are sent to Claude.\n\nYou can turn this off any time.`)) return;
+  try {
+    await api(`/api/bots/${b.id}`, { method: "PATCH", body: JSON.stringify({ mac_control: !b.mac_control }) });
+    await reloadBot();
+    if (!b.mac_control) {
+      const m = await api("/api/mac");
+      if (!m.available) sys("Screen control needs the pyobjc packages. Run: .venv/bin/pip install -e .  then ./run.sh restart", true);
+      else if (!m.screen_recording || !m.accessibility) {
+        const need = [!m.screen_recording && "Screen Recording", !m.accessibility && "Accessibility"].filter(Boolean).join(" and ");
+        sys(`${b.name} can open apps now. To see and click on the screen, allow ${need} for ${m.process} in System Settings → Privacy & Security, then restart Open Bot.`, true);
+      } else sys(`${b.name} can now operate this Mac.`);
+    }
+  } catch (e) { sys(e.message, true); }
+}
 function maybeShowBrowser(ev, botId) {
   if (ev.type === "tool_start" && /(^|__)browser_/.test(ev.name || "") && !br.dismissed && br.botId !== botId) openBrowser(botId);
 }
-function renderBrowser() {
+function renderBrowser(full = false) {
   const bot = side.bots.find((b) => b.id === br.botId);
   if (!bot) return;
+  if (br.mode === "screen") return renderScreen(bot);
+  if (full) $("#browser-panel").dataset.bot = "";
   const live = br.state === "open";
   const imgEl = document.querySelector("#browser-panel img");
   // Swap only the frame when the panel is already drawn, so the image doesn't flicker.
@@ -862,11 +1007,28 @@ function renderBrowser() {
     return;
   }
   $("#browser-panel").dataset.bot = br.botId;
-  $("#browser-panel").innerHTML = `<div class="bhead">${tile(bot.name, 22, 6, 9)}<span class="t">${esc(bot.name)}'s browser</span>
+  $("#browser-panel").innerHTML = `<div class="bhead">${tile(bot.name, 22, 6, 9)}${panelTabs()}
       <span class="live ${live ? "on" : ""}">● LIVE</span><button class="btn sm close" id="browser-close">Close</button></div>
     ${br.img ? `<div class="burl" title="${esc(br.title)}">${esc(br.url || "about:blank")}</div><div class="bview"><img alt="${esc(bot.name)}'s browser" src="data:image/jpeg;base64,${br.img}"></div>`
              : `<div class="bempty">${br.state === "closed" ? `${esc(bot.name)} hasn't opened its browser yet. It will show here as soon as it does.<br><br>Bots get a browser from the <b>Browser</b> connector.` : "Connecting…"}</div>`}`;
+  bindPanel();
+}
+function panelTabs() {
+  return `<div class="mtabs"><button data-pmode="browser" class="${br.mode === "browser" ? "on" : ""}">Browser</button><button data-pmode="screen" class="${br.mode === "screen" ? "on" : ""}">Screen</button></div>`;
+}
+function bindPanel() {
   $("#browser-close").onclick = () => closeBrowser(true);
+  document.querySelectorAll("#browser-panel [data-pmode]").forEach((x) => x.onclick = () => {
+    br.mode = x.dataset.pmode; if (br.mode === "screen") loadScreen(br.botId); renderBrowser(true);
+  });
+}
+function renderScreen(bot) {
+  $("#browser-panel").dataset.bot = "";
+  $("#browser-panel").innerHTML = `<div class="bhead">${tile(bot.name, 22, 6, 9)}${panelTabs()}
+      <span class="live">${br.screenAt ? esc(fmtTime(br.screenAt)) : ""}</span><button class="btn sm close" id="browser-close">Close</button></div>
+    ${br.screen ? `<div class="burl">What ${esc(bot.name)} last saw on this Mac</div><div class="bview"><img alt="${esc(bot.name)}'s view of the screen" src="data:image/jpeg;base64,${br.screen}"></div>`
+               : `<div class="bempty">${bot.mac_control ? `${esc(bot.name)} hasn't looked at the screen yet. Its screenshots show here.` : `${esc(bot.name)} can't use this Mac. Turn on <b>Use this Mac</b> in its header to let it.`}</div>`}`;
+  bindPanel();
 }
 
 // ---------- composer ----------

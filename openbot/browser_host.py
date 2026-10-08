@@ -22,9 +22,9 @@ from pathlib import Path
 
 log = logging.getLogger("openbot.browser")
 
+# Google Chrome only: it's the one browser bots use (see macos.py).
 CHROME_CANDIDATES = [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
     str(Path.home() / "Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
 ]
 VIEWPORT = (1280, 800)
@@ -35,7 +35,7 @@ def chrome_path() -> str | None:
     for p in [os.environ.get("OPENBOT_CHROME", ""), *CHROME_CANDIDATES]:
         if p and Path(p).exists():
             return p
-    return shutil.which("google-chrome") or shutil.which("chromium")
+    return shutil.which("google-chrome")
 
 
 class _Chrome:
@@ -85,7 +85,7 @@ class BrowserHost:
     def _launch(self, profile: Path) -> _Chrome:
         exe = chrome_path()
         if not exe:
-            raise RuntimeError("Google Chrome isn't installed (or set OPENBOT_CHROME to a Chrome/Chromium binary).")
+            raise RuntimeError("Google Chrome isn't installed. Bots browse with Chrome only; install it from google.com/chrome.")
         profile.mkdir(parents=True, exist_ok=True)
         port_file = profile / "DevToolsActivePort"
         port_file.unlink(missing_ok=True)

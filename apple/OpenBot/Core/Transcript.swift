@@ -102,6 +102,7 @@ enum Transcript {
                         let from = String(c[c.index(c.startIndex, offsetBy: 33)..<close.lowerBound])
                         var text = String(c[close.upperBound...])
                         if let w = text.range(of: "\n\n'\(from)' is waiting for your answer") { text = String(text[..<w.lowerBound]) }
+                        if let w = text.range(of: "\n\n(Report back: ") { text = String(text[..<w.lowerBound]) }
                         endReply(); items.append(.peer(id: key, from: from, text: text, at: m.createdAt))
                     } else if c.hasPrefix("[Scheduled routine '"), let end = c.range(of: "' fired") {
                         let name = c[c.index(c.startIndex, offsetBy: 20)..<end.lowerBound]

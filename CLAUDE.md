@@ -122,6 +122,12 @@ Credentials come from `.env` (API key or Claude Code OAuth token, see Auth below
   teammates with roles. Depth past `MAX_DELEGATION_DEPTH` is refused, so two bots can't ping-pong
   forever. Re-entrancy is safe because every hop is a *new* conversation with its own lock.
   Messaging is not approval-gated; the target's own tool calls still go through its policy.
+  **Report-back**: after every run of a delegation conversation, `_after_run` → `_report_back`
+  delivers `[Message from your teammate bot 'X']: Update on the task… done / paused / error` plus
+  the run's text to `parent_session` (trigger=True), so the delegator wakes and gives the user a
+  status update. Skipped while a `message_bot` caller is blocked on that run (`Agent._awaited`),
+  since it gets the answer as its tool result; a `message_bot` that came back paused reports later.
+  The UIs strip the trailing `(Report back: …)` instruction from the peer card.
 - **Schema migrations** live in `Store._migrate()` (ALTER TABLE ADD COLUMN when missing). Add
   new columns there as well as in `SCHEMA`, so existing `data/` databases keep working. Don't
   index a migrated column in `SCHEMA` (it runs before `_migrate`).
@@ -141,6 +147,12 @@ Credentials come from `.env` (API key or Claude Code OAuth token, see Auth below
   at `GROUP_MAX_BOT_TURNS` per user message, then a system notice. Each member's first message
   is a framing note telling it how the group works; bots hand off with @Name in groups, and
   `message_bot` stays the DM/delegation mechanism. Keep both: don't unify them.
+- **Approvals show where the user asked** (`server._approval_places`). A pending item in a
+  delegation session also belongs to every chat up its `parent_session` chain (the requesting
+  bot's DM, or the group the request came from). `publish` fans `pending`/`pending_resolved`
+  out to all of them; `/api/bots/{id}/dm` and `/api/groups/{id}` list them with `bot`,
+  `requested_by`, `task` and `home` (the root chat). `/api/sidebar` adds `needs_you` (each item
+  once, across everything); per-chat badges count every chat it shows in.
 - **SSE channels**: the agent publishes per session; `server.publish` re-tags and fans out to
   `bot:<id>` (DM + delegations + routines), `group:<id>`, and `sidebar`.
 
@@ -235,3 +247,31 @@ mode. No App Sandbox on macOS (the app runs `run.sh`).
 - Dev hooks: `openbot://main|bot/<id>|group/<id>` and launch arg `-OpenBotOpen <same>`.
 - Build/check: `xcodebuild -project apple/OpenBot.xcodeproj -scheme OpenBot -destination
   'platform=macOS' build` and `-destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO`.
+
+## Operating this Mac (`macos.py`, `browser_host.py`)
+
+- **Per-bot switch** `bots.mac_control` (default off; turning it on is loopback-only). Bots with it
+  get two extra tools from `tools.mac_tools(model)`: `mac` (apps/URLs/files/AppleScript) and the
+  computer-use tool. Which computer tool depends on `config.MODELS[...]["computer"]`: 5.5 models
+  take `computer_toolset_20260801` (no beta; each tool_use is named after the action and carries
+  `toolset_name: "computer"`, and its tool_result **must echo `toolset_name`**); Fable 5.1 takes
+  `computer_20251124` + beta `computer-use-2025-11-24`. `_dispatch` normalizes both to
+  `name="computer", input={"action": ...}` (pending rows store that shape); `_flush_staged` and
+  `_repair_dangling_tool_use` add `toolset_name` from the last assistant turn's blocks.
+- **Order matters on a screen.** Within a turn, once a screen action waits for approval or fails,
+  later screen actions get an error result instead of running.
+- **Approvals**: `macos.LOOK_ACTIONS` (screenshot, zoom, cursor_position, wait, mouse_move,
+  scroll) and `mac` list_apps/frontmost_app run freely; everything else is gated unless Auto.
+- **Images in results**: `staged_results.is_json` lets a staged result be a list of blocks
+  (screenshots, JPEG, scaled to fit 1280x800). Image results skip secret scrubbing. Coordinates
+  are screenshot pixels, mapped to screen points (main display only).
+- **Permissions**: the server process needs Screen Recording + Accessibility (`/api/mac`); errors
+  tell the bot to ask the user instead of retrying. pyobjc (Quartz) posts the input events.
+- **Google Chrome is the only browser** (the user's rule). `macos.py`: `open_url` always uses
+  Chrome; other browsers (any app Launch Services lists for https, except `com.google.Chrome`) are
+  refused by open_app/focus_app/open_file/AppleScript, and screen input is refused while one is
+  frontmost. `browser_host` only launches Google Chrome. The prompt template says so too.
+- **Live browser**: Open Bot starts each bot's headless Chrome (`--remote-debugging-port=0`,
+  profile `data/bots/<id>/browser`) and the Browser connector attaches with
+  `--cdp-endpoint ${BOT_BROWSER}`. `/api/bots/{id}/browser/stream` is SSE of CDP screencast
+  frames. Leftover Chromes (SingletonLock pid) are stopped on launch; all stop at exit.

@@ -31,6 +31,19 @@ on the same Wi-Fi. Built on Claude.
 - **Connectors.** Give bots tools from other apps through MCP: GitHub (hosted or local in
   Docker), a folder on your Mac, or any MCP server by command or URL. Tick which bots get each
   one. Read-only tools run on their own; anything else asks you first unless the bot is on Auto.
+- **Watch them browse.** A bot with the Browser connector gets its own headless Chrome; click
+  **Watch** in its header (or just let it start browsing) to see the page live in a side panel.
+- **Use this Mac.** Turn it on per bot to let it operate your real Mac: open apps, URLs and files,
+  run AppleScript, take screenshots, and click and type on the screen (Claude computer use).
+  Looking is free; anything that clicks, types or changes things asks you first (the approval
+  shows a screenshot with the exact spot marked), unless the bot is on Auto. Needs macOS
+  **Screen Recording** and **Accessibility** permission for the app that runs the server.
+- **Chrome only.** Google Chrome is the only browser bots use: links open in Chrome, other
+  browsers can't be opened or scripted, and bots can't click or type while another browser is in front.
+- **Approvals where you asked.** If a teammate a bot asked for help needs your approval, the card
+  shows up right in the chat you started from (and in the group, for group requests), with who's
+  asking and for which task. A **Needs you** list at the top of the sidebar collects everything
+  waiting on you; the browser tab shows the count.
 - **Routines.** Ask for recurring jobs ("every weekday at 9…") that run on a schedule.
 - **Clear replies.** Each answer folds its reasoning and tool steps ("✓ Ran 3 steps · memory,
   bash") behind a click, so the chat stays readable and nothing is hidden.
@@ -100,6 +113,10 @@ Open `apple/OpenBot.xcodeproj` in Xcode (16+), choose **My Mac** or an iPhone, a
   so adding, editing, testing or removing one is refused from the iPhone app or any remote
   client, even with the access token. The apps can only choose which bots use a connector.
   Secrets are stored in the local database and never returned by the API.
+- **Operating this Mac is opt-in, per bot,** and can only be turned on from the Mac itself
+  (the iPhone app can turn it off). Screenshots of your screen are sent to Claude and kept in the
+  bot's transcript; secrets on screen can't be scrubbed from images. Only one bot drives the
+  mouse and keyboard at a time.
 - **Confined files.** Each bot's file and memory tools can't reach outside its own folder.
 - **Caveat.** If you put a reverse proxy or tunnel on the same Mac, every request looks local
   and skips the token check. Don't expose the server that way without adding your own auth.

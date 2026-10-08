@@ -20,7 +20,7 @@ from typing import Callable
 import anthropic
 from croniter import croniter
 
-from . import config, policy, tools
+from . import config, macos, policy, tools
 from .connectors import manager as connectors
 from .store import Store, now_iso
 from .vault import PLACEHOLDER as LOGIN_PLACEHOLDER, SecretError, fill as fill_logins, host_matches, host_of, placeholders, vault
@@ -39,6 +39,7 @@ class Agent:
         self._locks_guard = threading.Lock()
         self._group_hops: dict[str, int] = {}
         self._group_hops_lock = threading.Lock()
+        self._awaited: set[str] = set()  # delegations a message_bot caller is blocked on right now
 
     # ---- infrastructure -----------------------------------------------------
     def _lock(self, session_id: str) -> threading.Lock:
@@ -143,24 +144,57 @@ class Agent:
         if not ids:
             return
         staged = {s["tool_use_id"]: s for s in self.store.pop_staged(session_id)}
+        toolsets = {b["id"]: b["toolset_name"] for b in msgs[-1]["content"]
+                    if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("toolset_name")}
         results = []
         for i in ids:  # keep any result that really ran; error only the ones that didn't
             s = staged.get(i)
+            echo = {"toolset_name": toolsets[i]} if i in toolsets else {}
             if s:
                 results.append({"type": "tool_result", "tool_use_id": i, "content": s["content"],
-                                **({"is_error": True} if s["is_error"] else {})})
+                                **({"is_error": True} if s["is_error"] else {}), **echo})
             else:
                 results.append({"type": "tool_result", "tool_use_id": i, "is_error": True,
-                                "content": "Not executed: the previous run was interrupted."})
+                                "content": "Not executed: the previous run was interrupted.", **echo})
         self.store.append_message(session_id, "user", results)
 
     def _after_run(self, session_id: str, before_id: int) -> None:
         session = self.store.get_session(session_id)
+        if session["origin"] == "delegation":
+            self._report_back(session, before_id)
+            return
         if session["origin"] != "group":
             return
         text = self.store.assistant_text_since(session_id, before_id)
         if text:
             self._group_broadcast(session["group_id"], text, speaker=self.store.get_bot(session["bot_id"]))
+
+    def _report_back(self, session: dict, before_id: int) -> None:
+        """Tell the delegating bot how a delegation went, so it can give the user a status update.
+
+        Skipped while a message_bot caller is blocked on this run: it gets the answer as its tool
+        result. Everything else (notify_bot, or a message_bot that came back paused and finished
+        later) is delivered to the parent conversation and wakes it.
+        """
+        parent = session.get("parent_session")
+        if not parent or session["id"] in self._awaited or not self.store.get_session(parent):
+            return
+        name = self.store.get_bot(session["bot_id"])["name"]
+        text = self.store.assistant_text_since(session["id"], before_id)
+        if len(text) > 4000:
+            text = text[:4000] + "\n[...truncated]"
+        status = session["status"]
+        if status in ("awaiting_approval", "awaiting_user"):
+            what = "waiting on the user" + (" to approve an action" if status == "awaiting_approval" else " to answer a question")
+            head = f"Update on the task you sent me (conversation {session['id']}): I'm paused, {what} in my DM."
+        elif status == "error":
+            head = f"Update on the task you sent me (conversation {session['id']}): I hit an error and stopped."
+        else:
+            head = f"Update on the task you sent me (conversation {session['id']}): done."
+        body = head + (f"\n\n{text}" if text else "")
+        self.deliver(parent, f"[Message from your teammate bot '{name}']: {body}\n\n"
+                             f"(Report back: give the user a short status update on what {name} did. "
+                             f"Don't reply to {name} unless more work is needed.)")
 
     def resolve(self, pending_id: str, decision: str, reply: str | None = None) -> dict:
         """Resolve an approval ('approve'/'deny') or answer a question, then continue if ready."""
@@ -310,12 +344,15 @@ class Agent:
             model=model,
             max_tokens=config.MAX_TOKENS,
             system=system_blocks,
-            tools=tools.tools_for(model) + [t.api_def() for t in (extra_tools or [])],
+            tools=tools.tools_for(model) + (tools.mac_tools(model) if bot.get("mac_control") else [])
+                  + [t.api_def() for t in (extra_tools or [])],
             messages=messages,
             thinking={"type": "adaptive", "display": "summarized"},
             output_config={"effort": config.EFFORT},
             cache_control={"type": "ephemeral"},  # automatic breakpoint for the growing tail
-            betas=config.request_betas(model),
+            betas=config.request_betas(model) + (
+                ["computer-use-2025-11-24"] if bot.get("mac_control") and config.model_info(model).get("computer") == "20251124"
+                else []),
             context_management={"edits": [{"type": "compact_20260112"}]},
         )
         if config.use_fallbacks(model):
@@ -347,7 +384,8 @@ class Agent:
         elif t == "content_block_start":
             block = event.content_block
             if block.type in ("tool_use", "server_tool_use"):
-                self.publish(session_id, {"type": "tool_start", "name": block.name})
+                name = f"computer · {block.name}" if getattr(block, "toolset_name", None) == "computer" else block.name
+                self.publish(session_id, {"type": "tool_start", "name": name})
             elif block.type in ("web_search_tool_result", "web_fetch_tool_result"):
                 self.publish(session_id, {"type": "tool_start", "name": block.type})
 
@@ -355,11 +393,21 @@ class Agent:
     def _dispatch(self, tool_uses, bot: dict, session_id: str) -> bool:
         """Execute or gate each call. Returns True if the session is now waiting on a human."""
         paused_status: str | None = None
+        screen_halt: str | None = None  # why later screen actions in this turn must not run
         for position, block in enumerate(tool_uses):
             name, tool_input, tool_use_id = block.name, block.input, block.id
             if not isinstance(tool_input, dict):
                 self.store.stage_result(session_id, tool_use_id, position, '{"INVALID_JSON": "tool input was not an object"}', True)
                 continue
+            if getattr(block, "toolset_name", None) == "computer":  # computer_toolset: the name is the action
+                name, tool_input = "computer", {**tool_input, "action": block.name}
+            if name == "computer":
+                # Screen actions only make sense in order: one that waits for approval or fails
+                # stops the rest of the turn's screen actions (they'd act on a screen the bot
+                # hasn't seen).
+                if screen_halt:
+                    self.store.stage_result(session_id, tool_use_id, position, screen_halt, True)
+                    continue
 
             if name == "ask_user":
                 try:
@@ -377,10 +425,15 @@ class Agent:
                 item = self.store.create_pending(session_id, tool_use_id, position, "approval", name, tool_input, reason)
                 self.publish(session_id, {"type": "pending", "item": item})
                 paused_status = paused_status or "awaiting_approval"
+                if name == "computer":
+                    screen_halt = ("Not executed: an earlier screen action in this turn is waiting for the user's "
+                                   "approval. Take a new screenshot after it, then continue.")
                 continue
 
             content, is_error = self._execute(name, tool_input, bot, session_id)
             self.store.stage_result(session_id, tool_use_id, position, content, is_error)
+            if name == "computer" and is_error:
+                screen_halt = "Not executed: an earlier computer action in this turn failed."
 
         if paused_status:
             self._status(session_id, paused_status)
@@ -394,6 +447,15 @@ class Agent:
             granted = {x["name"] for x in self.store.bot_secrets(bot["id"])}
             if not isinstance(names, list) or not names or not set(map(str, names)) <= granted:
                 return None  # it will only fail with an error; don't ask the user to approve that
+        if name == "computer":
+            action = str(tool_input.get("action"))
+            if not bot.get("mac_control") or action in macos.LOOK_ACTIONS or autonomy == "autonomous":
+                return None  # looking is free; without Mac access it only returns an error
+            return f"Wants to {macos.describe(action, tool_input)} on your Mac's screen."
+        if name == "mac":
+            if not bot.get("mac_control") or tool_input.get("command") in macos.MAC_LOOK_COMMANDS or autonomy == "autonomous":
+                return None
+            return f"Wants to operate your Mac: {tools.describe_call(name, tool_input)}"
         ct = connectors.tool(name)
         if ct:
             if ct.read_only or autonomy == "autonomous":
@@ -406,6 +468,8 @@ class Agent:
         before the result is staged (transcripts are append-only, so a leaked value could never be
         taken back), and before truncating, so a cut can't leave part of a value behind."""
         content, is_error = self._execute_raw(name, tool_input, bot, session_id)
+        if isinstance(content, list):  # a screenshot: image blocks (images can't be scrubbed)
+            return content, is_error
         try:
             return tools._truncate(vault.scrub(self.store, content)), is_error
         except Exception:  # noqa: BLE001 - if we can't check, don't risk passing a value through
@@ -438,6 +502,8 @@ class Agent:
                 return tools.run_bash({"command": command}, dirs["workspace"], extra_env=env), False
             if name in ("message_bot", "notify_bot"):
                 return self._message_bot(bot, session_id, tool_input, wait=(name == "message_bot"))
+            if name in ("computer", "mac"):
+                return self._operate_mac(name, tool_input, bot, session_id)
             if "__" in name:  # a connector tool; reconnect first if the server restarted since it was requested
                 if not connectors.owns(name):
                     self._connector_tools(bot)
@@ -449,6 +515,24 @@ class Agent:
         except Exception as e:  # noqa: BLE001 - tool bugs become model-visible errors, not crashes
             log.exception("tool %s failed", name)
             return f"Error: {type(e).__name__}: {e}", True
+
+    # ---- operating this Mac ----------------------------------------------------------
+    last_screen: dict = {}  # bot id -> (base64 jpeg, iso time): the bot's latest screenshot, for the UI
+
+    def _operate_mac(self, name: str, tool_input: dict, bot: dict, session_id: str):
+        if not bot.get("mac_control"):
+            return ("This bot isn't allowed to operate this Mac. The user can turn on 'Use this Mac' "
+                    "for it in Open Bot."), True
+        try:
+            if name == "mac":
+                return macos.mac(tool_input), False
+            out = macos.computer(str(tool_input.get("action")), tool_input)
+        except macos.MacError as e:
+            return f"Error: {e}", True
+        if isinstance(out, list) and tool_input.get("action") == "screenshot":
+            self.last_screen[bot["id"]] = (out[0]["source"]["data"], now_iso())
+            self.publish(session_id, {"type": "screen", "bot_id": bot["id"]})
+        return out, False
 
     # ---- bot <-> bot messaging -----------------------------------------------------
     def _list_teammates(self, bot: dict) -> str:
@@ -588,15 +672,21 @@ class Agent:
 
         if not wait:
             threading.Thread(target=self.run, args=(sub["id"],), daemon=True).start()
-            return f"Sent to '{target['name']}' (conversation {sub['id']}). It is working on it; you are not waiting for a reply.", False
+            return (f"Sent to '{target['name']}' (conversation {sub['id']}). It is working on it; you'll get its "
+                    f"report as a message when it finishes or gets stuck."), False
 
-        self.run(sub["id"])  # blocks until the teammate ends its turn or pauses
+        self._awaited.add(sub["id"])
+        try:
+            self.run(sub["id"])  # blocks until the teammate ends its turn or pauses
+        finally:
+            self._awaited.discard(sub["id"])
         status = self.store.get_session(sub["id"])["status"]
         if status == "idle":
             answer = self.store.last_assistant_text(sub["id"]) or "(no text reply)"
             return f"'{target['name']}' replied:\n\n{answer}", False
         return (f"'{target['name']}' has not finished: its conversation {sub['id']} is '{status}' "
-                f"(it may be waiting on the user). Continue without its answer or check back later."), False
+                f"(it may be waiting on the user). Continue without its answer; you'll get its report as a "
+                f"message when it finishes."), False
 
     # ---- naming --------------------------------------------------------------------------
     def refresh_prompt(self, bot: dict) -> None:
@@ -701,6 +791,11 @@ class Agent:
             self.deliver(m["session_id"], line, trigger=m["id"] in responders)
         return entry
 
+    def _toolsets(self, session_id: str) -> dict:
+        """tool_use id -> toolset_name for the last turn's toolset calls (their results must echo it)."""
+        return {b["id"]: b["toolset_name"] for b in self.store.last_assistant_blocks(session_id)
+                if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("toolset_name")}
+
     def _flush_staged(self, session_id: str) -> bool:
         """When no calls are still pending, send every staged result back in one user message."""
         if self.store.list_pending(session_id):
@@ -708,9 +803,11 @@ class Agent:
         staged = self.store.pop_staged(session_id)
         if not staged:
             return False
+        toolsets = self._toolsets(session_id)
         content = [
             {"type": "tool_result", "tool_use_id": s["tool_use_id"], "content": s["content"],
-             **({"is_error": True} if s["is_error"] else {})}
+             **({"is_error": True} if s["is_error"] else {}),
+             **({"toolset_name": toolsets[s["tool_use_id"]]} if s["tool_use_id"] in toolsets else {})}
             for s in staged
         ]
         stored = self.store.append_message(session_id, "user", content)

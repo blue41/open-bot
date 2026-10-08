@@ -79,7 +79,7 @@ TOOLS: list[dict] = [
             "tool's result. Use it when you need the teammate's output to continue (research, a "
             "lookup, a draft). The teammate does not see your conversation, so make the message "
             "self-contained. If the teammate stops to wait on a human approval, you'll be told it "
-            "is paused instead of getting an answer."
+            "is paused instead of getting an answer, and its report arrives later as a message."
         ),
         "strict": True,
         "eager_input_streaming": True,
@@ -98,7 +98,8 @@ TOOLS: list[dict] = [
         "description": (
             "Send a teammate bot a message WITHOUT waiting for a reply: a handoff, an FYI, or work "
             "you don't need back right now. The teammate starts working on it in its own "
-            "conversation and you continue immediately. Make the message self-contained."
+            "conversation and you continue immediately; when it finishes or gets stuck, its report "
+            "arrives as a message from it. Make the message self-contained."
         ),
         "strict": True,
         "eager_input_streaming": True,
@@ -162,7 +163,7 @@ def tools_for(model: str) -> list[dict]:
 
 CLIENT_TOOL_NAMES = {
     "bash", "str_replace_based_edit_tool", "memory", "ask_user", "schedule_routine",
-    "list_bots", "message_bot", "notify_bot", "list_secrets", "run_with_secrets",
+    "list_bots", "message_bot", "notify_bot", "list_secrets", "run_with_secrets", "mac", "computer",
 }
 
 
@@ -400,8 +401,67 @@ def validate_ask_user(tool_input: dict) -> str:
     return q.strip()
 
 
+# ---- operating this Mac (only for bots with "Can use this Mac" on) -----------------------
+MAC_TOOL = {
+    "name": "mac",
+    "description": (
+        "Operate the user's Mac directly (the real Mac, not your workspace). Commands: "
+        "list_apps / frontmost_app (look only); open_app / focus_app {app}; quit_app {app}; "
+        "open_url {url} opens a page in Google Chrome (for browsing that YOU drive, prefer your Browser "
+        "connector if you have one); open_file {path, optional app}; "
+        "applescript {script} to automate Mac apps (Mail, Calendar, Notes, Finder, Music, ...). "
+        "Google Chrome is the only browser you may use: other browsers (Safari, Firefox, Arc, ...) "
+        "can't be opened, scripted or clicked in. "
+        "Use the computer tool's screenshot to see the result. Anything that acts may wait for the "
+        "user's approval. Never use it to read or change passwords, payments or system settings."
+    ),
+    "strict": True,
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "command": {"type": "string", "enum": ["list_apps", "frontmost_app", "open_app", "focus_app", "quit_app",
+                                                   "open_url", "open_file", "applescript"]},
+            "app": {"type": ["string", "null"], "description": "App name as in /Applications, e.g. \"Safari\"."},
+            "url": {"type": ["string", "null"]},
+            "path": {"type": ["string", "null"], "description": "Absolute path, or ~/..."},
+            "script": {"type": ["string", "null"], "description": "AppleScript source."},
+        },
+        "required": ["command", "app", "url", "path", "script"],
+        "additionalProperties": False,
+    },
+}
+
+_MAC_TOOLS: dict[str, list[dict]] = {}
+
+
+def mac_tools(model: str) -> list[dict]:
+    """The `mac` tool plus the computer-use tool in the shape this model takes. Memoized so the
+    list is byte-identical every request (prompt cache). The older tool needs the display size,
+    which is the main display's, scaled the way macos.py scales screenshots."""
+    kind = config.model_info(model).get("computer", "toolset")
+    if kind not in _MAC_TOOLS:
+        if kind == "toolset":
+            computer = {"type": "computer_toolset_20260801"}
+        else:
+            from . import macos
+            w, h = macos.shot_size()
+            computer = {"type": "computer_20251124", "name": "computer", "display_width_px": w,
+                        "display_height_px": h, "enable_zoom": True}
+        _MAC_TOOLS[kind] = [MAC_TOOL, computer]
+    return _MAC_TOOLS[kind]
+
+
 def describe_call(name: str, tool_input: dict) -> str:
     """One-line description of a tool call for approval cards and logs."""
+    if name == "computer":
+        from . import macos
+        return macos.describe(str(tool_input.get("action")), tool_input)
+    if name == "mac":
+        cmd = tool_input.get("command")
+        if cmd == "applescript":
+            return f"AppleScript: {str(tool_input.get('script', ''))[:300]}"
+        target = tool_input.get("url") or tool_input.get("path") or ""
+        return " ".join(str(x) for x in (cmd, tool_input.get("app") or "", target) if x)
     if name == "bash":
         return tool_input.get("command", "(restart)")
     if name == "schedule_routine":

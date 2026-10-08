@@ -10,6 +10,7 @@ import contextlib
 import hmac
 import json
 import logging
+import os
 import socket
 from collections import Counter
 from datetime import datetime
@@ -54,6 +55,54 @@ def _session_meta(session_id: str) -> tuple | None:
     return meta
 
 
+# ---- where an approval shows up -------------------------------------------------------
+# A bot that a teammate asked for something (a delegation) may stop for the user's approval.
+# The card shows in that bot's own chat AND in every chat up the chain of requests, so it's
+# where the user asked for the work (e.g. Commander's chat, or the group), not only in Scout's.
+def _place(s: dict) -> str:
+    return f"group:{s['group_id']}" if s["origin"] == "group" and s.get("group_id") else f"bot:{s['bot_id']}"
+
+
+def _approval_chain(session_id: str) -> list[dict]:
+    """The session and its ancestors (parent_session links), nearest first."""
+    chain, seen = [], set()
+    s = store.get_session(session_id)
+    while s and s["id"] not in seen and len(chain) < 10:
+        chain.append(s)
+        seen.add(s["id"])
+        s = store.get_session(s["parent_session"]) if s.get("parent_session") else None
+    return chain
+
+
+def _approval_places(session_id: str) -> list[str]:
+    places = []
+    for s in _approval_chain(session_id):
+        if _place(s) not in places:
+            places.append(_place(s))
+    return places
+
+
+def _enrich_pending(p: dict) -> dict:
+    """Who is asking, for whom, and where the user asked: what an approval card needs."""
+    chain = _approval_chain(p["session_id"])
+    if not chain:
+        return p
+    own = chain[0]
+    bot = store.get_bot(own["bot_id"]) or {}
+    root = chain[-1]
+    requester = store.get_bot(chain[1]["bot_id"]) if len(chain) > 1 else None
+    return {**p, "bot": bot.get("name", ""), "bot_id": own["bot_id"], "origin": own["origin"],
+            "requested_by": requester["name"] if requester else None,
+            "task": own["title"] if own["origin"] in ("delegation", "routine") else None,
+            "home": _place(root), "places": _approval_places(p["session_id"]),
+            "summary": tools.describe_call(p["tool_name"], p["tool_input"]) if p["kind"] == "approval" else p["reason"]}
+
+
+def _pending_for(place: str) -> list[dict]:
+    items = [_enrich_pending(p) for p in store.list_pending()]
+    return sorted((p for p in items if place in p.get("places", ())), key=lambda p: p["created_at"])
+
+
 def publish(key: str, event: dict) -> None:
     """Thread-safe fan-out from agent threads to SSE subscribers of every channel the event belongs to."""
     if main_loop is None:
@@ -64,7 +113,15 @@ def publish(key: str, event: dict) -> None:
         if meta:
             bot_id, bot_name, origin, group_id = meta
             tagged = {**event, "session_id": key, "bot_id": bot_id, "bot": bot_name, "origin": origin}
-            targets.append((f"group:{group_id}" if origin == "group" else f"bot:{bot_id}", tagged))
+            own = f"group:{group_id}" if origin == "group" else f"bot:{bot_id}"
+            if event.get("type") in ("pending", "pending_resolved"):
+                # Approvals also go to every chat up the chain of requests (see _approval_places).
+                if event.get("type") == "pending":
+                    tagged["item"] = _enrich_pending(event["item"])
+                for place in _approval_places(key) or [own]:
+                    targets.append((place, {**tagged, "place": place}))
+            else:
+                targets.append((own, tagged))
     if event.get("type") in SIDEBAR_EVENTS:
         targets.append(("sidebar", {"type": "sidebar"}))
     for channel, ev in targets:
@@ -179,6 +236,7 @@ class BotPatch(BaseModel):
     model: str | None = None          # "" resets to the default model
     autonomy: str | None = None
     is_main: bool | None = None
+    mac_control: bool | None = None   # may operate this Mac (apps + screen control)
 
 
 class MessageIn(BaseModel):
@@ -270,10 +328,11 @@ async def preflight():
 def sidebar():
     """Everything the sidebar shows: bots (main first) and groups, with busy/needs-you badges."""
     bot_pending, group_pending = Counter(), Counter()
-    for p in store.list_pending():
-        s = store.get_session(p["session_id"])
-        if s:
-            (group_pending if s["origin"] == "group" else bot_pending)[s["group_id"] or s["bot_id"]] += 1
+    needs_you = [_enrich_pending(p) for p in store.list_pending()]
+    for p in needs_you:  # a badge on every chat where the card shows
+        for place in p.get("places", ()):
+            kind, pid = place.split(":", 1)
+            (group_pending if kind == "group" else bot_pending)[pid] += 1
     bot_busy, group_busy = set(), set()
     for s in store.busy_sessions():
         if s["status"] == "running":
@@ -292,7 +351,9 @@ def sidebar():
                        "last": (last["text"] if last["speaker"] == "system" else f"{last['speaker']}: {last['text']}")[:160]
                                if last else "",
                        "pending": group_pending[g["id"]], "busy": g["id"] in group_busy})
-    return {"bots": bots, "groups": groups}
+    return {"bots": bots, "groups": groups,
+            "needs_you": [{k: p.get(k) for k in ("id", "kind", "bot", "bot_id", "requested_by", "summary", "home", "created_at")}
+                          for p in needs_you]}
 
 
 @app.get("/api/events")
@@ -315,6 +376,31 @@ async def events(channel: str):
 
     return StreamingResponse(gen(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ---- operating this Mac --------------------------------------------------------------
+@app.get("/api/mac")
+def mac_status():
+    """Whether the server process may see the screen and click/type (macOS privacy settings)."""
+    from . import macos
+    perms = macos.permissions()
+    return {**perms, "process": _responsible_app()}
+
+
+def _responsible_app() -> str:
+    """Which app macOS asks about: the Mac app if it started us, else the terminal."""
+    term = os.environ.get("TERM_PROGRAM", "")
+    if os.environ.get("OPENBOT_LAUNCHED_BY") == "app":
+        return "Open Bot"
+    return {"Apple_Terminal": "Terminal", "iTerm.app": "iTerm", "vscode": "Visual Studio Code"}.get(term, term or "the app that started the server")
+
+
+@app.get("/api/bots/{bot_id}/screen")
+def bot_screen(bot_id: str):
+    """The bot's most recent screenshot of this Mac (JPEG, base64), for the side panel."""
+    _bot_or_404(bot_id)
+    shot = agent.last_screen.get(bot_id)
+    return {"jpeg": shot[0], "at": shot[1]} if shot else {"jpeg": None, "at": None}
 
 
 # ---- live browser view ------------------------------------------------------------
@@ -383,7 +469,7 @@ def create_bot(body: BotIn):
 
 
 @app.patch("/api/bots/{bot_id}")
-def patch_bot(bot_id: str, body: BotPatch):
+def patch_bot(bot_id: str, body: BotPatch, request: Request):
     """Rename a bot (including the main one), change its role, model or autonomy, or make it main.
 
     Switching model costs one prompt-cache miss. Earlier thinking blocks from the old model are
@@ -404,6 +490,11 @@ def patch_bot(bot_id: str, body: BotPatch):
         except ValueError as e:
             raise HTTPException(409 if "already exists" in str(e) else 400, str(e))
         _session_meta_cache.clear()  # SSE events carry the bot's display name
+    if body.mac_control is not None:
+        # Letting a bot drive this Mac is a this-Mac-only decision; turning it off works anywhere.
+        if body.mac_control:
+            _this_mac_only(request, "Letting a bot operate this Mac can only be turned on from the Mac itself")
+        store.set_bot_mac_control(bot_id, body.mac_control)
     if body.is_main:
         store.set_main_bot(bot_id)
     publish("sidebar", {"type": "sidebar"})
@@ -416,12 +507,11 @@ def get_dm(bot_id: str):
     activity (teammate requests, routine runs, older chats), and its routines."""
     bot = _bot_or_404(bot_id)
     dm = store.get_or_create_dm(bot_id)
-    pending = [p for sid in store.bot_session_ids(bot_id) for p in store.list_pending(sid)]
     return {
         "bot": _public_bot(bot),
         "session": dm,
         "messages": store.get_messages(dm["id"]),
-        "pending": sorted(pending, key=lambda p: p["created_at"]),
+        "pending": _pending_for(f"bot:{bot_id}"),  # its own, plus teammates' on work it asked for
         "activity": store.bot_activity(bot_id),
         "routines": store.list_routines(bot_id),
     }
@@ -468,15 +558,12 @@ def create_group(body: GroupIn):
 def get_group(group_id: str):
     group = _group_or_404(group_id)
     members = store.group_members(group_id)
-    pending = [p for m in members for p in store.list_pending(m["session_id"])]
-    for p in pending:
-        p["bot"] = next(m["name"] for m in members if m["session_id"] == p["session_id"])
     return {
         "group": group,
         "members": [{"id": m["id"], "name": m["name"], "role": m["role"], "status": m["status"],
                      "model": config.bot_model(m), "lead": m["id"] == group["lead_bot_id"]} for m in members],
         "log": store.get_group_log(group_id),
-        "pending": sorted(pending, key=lambda p: p["created_at"]),
+        "pending": _pending_for(f"group:{group_id}"),
     }
 
 
@@ -530,11 +617,11 @@ async def answer(pending_id: str, body: AnswerIn):
 MASK = "••••"
 
 
-def _this_mac_only(request: Request) -> None:
+def _this_mac_only(request: Request, message: str = "Connectors can only be added or changed on the Mac that runs Open Bot") -> None:
     """Adding or changing a connector configures a command the server will run, so only this Mac
     may do it, never a remote client, even one with the access token."""
     if not config.is_loopback(request.client.host if request.client else None):
-        raise HTTPException(403, "Connectors can only be added or changed on the Mac that runs Open Bot")
+        raise HTTPException(403, message)
 
 
 def _mask_values(d: dict) -> dict:
