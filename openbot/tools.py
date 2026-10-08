@@ -6,7 +6,9 @@ front of the prompt, so any variation would invalidate the whole prompt cache.
 
 import json
 import os
+import posixpath
 import subprocess
+import threading
 from pathlib import Path
 
 from croniter import croniter
@@ -214,7 +216,25 @@ def _view(path: Path, view_range=None) -> str:
     return _truncate("\n".join(numbered)) if numbered else "(empty file)"
 
 
+_ROOT_LOCKS: dict[str, threading.Lock] = {}
+_ROOT_LOCKS_GUARD = threading.Lock()
+
+
+def root_lock(root: Path) -> threading.Lock:
+    """One lock per folder (a bot's workspace, its memories, team memory). A bot can run in its
+    DM and a group at the same time; per-folder locking keeps their edits (including renames and
+    listings) from interleaving. Per-file locks wouldn't cover rename or view."""
+    key = str(root.resolve())
+    with _ROOT_LOCKS_GUARD:
+        return _ROOT_LOCKS.setdefault(key, threading.Lock())
+
+
 def run_editor(tool_input: dict, root: Path, alias: str | None = None) -> str:
+    with root_lock(root):
+        return _run_editor(tool_input, root, alias)
+
+
+def _run_editor(tool_input: dict, root: Path, alias: str | None = None) -> str:
     command = tool_input.get("command")
     path = _confine(tool_input.get("path", ""), root, alias)
     if command == "view":
@@ -267,9 +287,49 @@ def run_editor(tool_input: dict, root: Path, alias: str | None = None) -> str:
 
 
 # ---- memory (same command set, addressed as /memories) ----------------------
+# /memories/...       -> this bot's private notes
+# /memories/team/...  -> team memory, shared by every bot (the user's profile, preferences,
+#                        shared project facts). "team" is reserved: a bot's private folder can
+#                        never contain a real team/ folder, so a note can't be silently hidden.
 
-def run_memory(tool_input: dict, memories: Path) -> str:
-    return run_editor(tool_input, memories, alias="/memories")
+TEAM_ALIAS = "/memories/team"
+TEAM_NOTE = "team/  (shared with every bot: /memories/team)"
+
+
+def _team_rel(raw: object) -> str | None:
+    """Path relative to team memory if `raw` points there, else None."""
+    r = str(raw or "").strip()
+    if r.startswith("/memories/"):
+        r = r[len("/memories/"):]
+    elif r.startswith("/"):
+        return None
+    r = posixpath.normpath(r.strip("/") or ".")  # "./team/x" and "a/../team" must not dodge the check
+    if r == ".":
+        return None
+    if r == "team":
+        return ""
+    if r.startswith("team/"):
+        return r[len("team/"):]
+    return None
+
+
+def run_memory(tool_input: dict, memories: Path, team: Path) -> str:
+    command = tool_input.get("command")
+    src_team = _team_rel(tool_input.get("path")) is not None
+    if command == "rename" and src_team != (_team_rel(tool_input.get("new_path")) is not None):
+        raise ToolError("Notes can't be moved between your private /memories and the shared /memories/team. "
+                        "Create the note in the other place instead.")
+    if src_team:
+        team.mkdir(parents=True, exist_ok=True)
+        args = dict(tool_input)
+        args["path"] = f"{TEAM_ALIAS}/{_team_rel(tool_input.get('path'))}".rstrip("/")
+        if command == "rename":
+            args["new_path"] = f"{TEAM_ALIAS}/{_team_rel(tool_input.get('new_path'))}"
+        return run_editor(args, team, alias=TEAM_ALIAS)
+    out = run_editor(tool_input, memories, alias="/memories")
+    if command == "view" and str(tool_input.get("path", "")).rstrip("/") in ("/memories", ""):
+        out = TEAM_NOTE if out == "(empty directory)" else f"{TEAM_NOTE}\n{out}"
+    return out
 
 
 # ---- custom tools ------------------------------------------------------------

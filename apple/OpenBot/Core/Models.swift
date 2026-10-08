@@ -155,6 +155,17 @@ struct Pairing: Decodable {
     enum CodingKeys: String, CodingKey { case token, port, urls, lanEnabled = "lan_enabled" }
 }
 
+struct MemoryFile: Decodable, Identifiable, Hashable {
+    var path: String
+    var size: Int
+    var updatedAt: String
+    var id: String { path }
+    enum CodingKeys: String, CodingKey { case path, size, updatedAt = "updated_at" }
+}
+
+struct MemoryList: Decodable { var scope: String; var files: [MemoryFile] }
+struct MemoryContent: Decodable { var path: String; var content: String }
+
 enum Selection: Hashable {
     case bot(String)
     case group(String)

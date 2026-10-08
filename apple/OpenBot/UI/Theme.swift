@@ -92,3 +92,14 @@ struct SectionLabel: View {
 func markdown(_ s: String) -> AttributedString {
     (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
 }
+
+extension View {
+    /// Minimum size for sheets and windows on the Mac. iPhone sheets size to the screen.
+    @ViewBuilder func macMinSize(width: CGFloat, height: CGFloat) -> some View {
+        #if os(macOS)
+        frame(minWidth: width, minHeight: height)
+        #else
+        self
+        #endif
+    }
+}

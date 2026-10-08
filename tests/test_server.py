@@ -234,3 +234,38 @@ def test_is_loopback():
         assert config.is_loopback(h), h
     for h in ["192.168.1.20", "10.0.0.5", "testclient", "", None, "::ffff:192.168.1.1"]:
         assert not config.is_loopback(h), h
+
+
+def test_memory_api_round_trip_and_scopes(client):
+    main = client.get("/api/sidebar").json()["bots"][0]
+    assert client.get("/api/memory/team").json() == {"scope": "team", "files": []}
+    assert client.put("/api/memory/team/file", json={"path": "user.md", "content": "Name: Ian"}).json()["ok"]
+    assert client.get("/api/memory/team/file", params={"path": "user.md"}).json()["content"] == "Name: Ian"
+    assert [f["path"] for f in client.get("/api/memory/team").json()["files"]] == ["user.md"]
+    # a bot's private memory is separate
+    client.put(f"/api/memory/{main['id']}/file", json={"path": "notes/todo.md", "content": "x"})
+    assert [f["path"] for f in client.get(f"/api/memory/{main['id']}").json()["files"]] == ["notes/todo.md"]
+    assert client.delete("/api/memory/team/file", params={"path": "user.md"}).json()["ok"]
+    assert client.get("/api/memory/team/file", params={"path": "user.md"}).status_code == 404
+
+
+def test_memory_api_rejects_traversal_bad_scope_and_reserved_names(client):
+    main = client.get("/api/sidebar").json()["bots"][0]
+    import pytest as _pt
+    from fastapi import HTTPException
+    for scope in ["nope", "..", "bot_x/../team", "../team", "team/..", "/team"]:
+        with _pt.raises(HTTPException):  # only 'team' or an existing bot id is a valid scope
+            client.server._memory_root(scope)
+    assert client.get("/api/memory/nope").status_code == 404
+    assert client.get("/api/memory/..%2Fteam").status_code == 404  # encoded slash reaches the server
+    for path in ["../../.env", "/etc/passwd", ".hidden", "", "a/../../x"]:
+        r = client.put("/api/memory/team/file", json={"path": path, "content": "x"})
+        assert r.status_code == 400, (path, r.status_code)
+    assert client.put(f"/api/memory/{main['id']}/file", json={"path": "team/x.md", "content": "x"}).status_code == 400
+    assert client.put("/api/memory/team/file", json={"path": "big.md", "content": "x" * 200_001}).status_code == 413
+
+
+def test_bot_prompt_describes_team_memory(client):
+    main = client.get("/api/sidebar").json()["bots"][0]
+    prompt = client.server.store.get_bot(main["id"])["system_prompt"]
+    assert "/memories/team/ is shared with every bot" in prompt

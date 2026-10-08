@@ -50,6 +50,7 @@ final class AppModel {
     var queued: [String] = []
     var notices: [Notice] = []
     var usage = ""
+    var memoryRequest: MemoryRequest?   // opens the Memory sheet ("team" or a bot id)
 
     private(set) var client: APIClient?
     private var channelTask: Task<Void, Never>?
@@ -318,6 +319,27 @@ final class AppModel {
 
     func pairing() async -> Pairing? { try? await client?.call("GET", "/api/pairing") }
 
+    // MARK: - memory ('team' or a bot id)
+
+    private func memoryPath(_ scope: String, _ suffix: String = "") -> String { "/api/memory/\(scope)\(suffix)" }  // scope is "team" or a bot id
+
+    func memoryFiles(_ scope: String) async throws -> [MemoryFile] {
+        guard let client else { return [] }
+        let r: MemoryList = try await client.call("GET", memoryPath(scope))
+        return r.files
+    }
+    func memoryRead(_ scope: String, _ path: String) async throws -> String {
+        guard let client else { return "" }
+        let r: MemoryContent = try await client.call("GET", memoryPath(scope, "/file"), query: ["path": path])
+        return r.content
+    }
+    func memoryWrite(_ scope: String, _ path: String, _ content: String) async throws {
+        try await client?.send("PUT", memoryPath(scope, "/file"), body: ["path": path, "content": content])
+    }
+    func memoryDelete(_ scope: String, _ path: String) async throws {
+        try await client?.send("DELETE", memoryPath(scope, "/file"), query: ["path": path])
+    }
+
     /// openbot://main, openbot://bot/<id>, openbot://group/<id>
     func open(url: URL) {
         guard url.scheme == "openbot" else { return }
@@ -326,10 +348,13 @@ final class AppModel {
         case "main": if let m = mainBot { selection = .bot(m.id) }
         case "bot": if let id { selection = .bot(id) }
         case "group": if let id { selection = .group(id) }
+        case "memory": memoryRequest = MemoryRequest(id: id ?? "team")
         default: break
         }
     }
 }
+
+struct MemoryRequest: Identifiable, Hashable { let id: String }
 
 struct SessionDetail: Decodable {
     var session: Session
