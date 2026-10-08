@@ -274,7 +274,12 @@
 const $ = (s) => document.querySelector(s);
 const api = async (path, opts = {}) => {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
-  if (!r.ok) { let d = {}; try { d = await r.json(); } catch {} throw new Error(d.detail || r.statusText); }
+  if (!r.ok) {
+    let d = {}; try { d = await r.json(); } catch {}
+    // FastAPI's own 404 for a route that doesn't exist: the page is newer than the running server.
+    if (r.status === 404 && d.detail === "Not Found") throw new Error("The server is older than this page. Run ./run.sh restart, then reload.");
+    throw new Error(d.detail || r.statusText);
+  }
   return r.json();
 };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
