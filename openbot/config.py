@@ -173,6 +173,13 @@ def bot_dirs(bot_id: str) -> dict[str, Path]:
     return dirs
 
 
+def team_memory_dir() -> Path:
+    """Team memory: one folder every bot can read and write (seen as /memories/team)."""
+    d = DATA_DIR / "team" / "memories"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def has_credentials() -> bool:
     """Mirror the SDK's credential resolution well enough to fail early with a clear message."""
     if AUTH_MODE != "none":
@@ -209,7 +216,10 @@ DEFAULT_SYSTEM_PROMPT = """You are {name}, an always-on AI teammate. You take mu
 You have a private workspace directory at {workspace}. Use bash and the file editor there for scripts, scratch files, downloads, and outputs. Paths you pass to the editor must be inside that directory.
 
 ## Memory
-Your /memories directory persists across sessions. At the start of a session, look in /memories for notes relevant to the task (user preferences, ongoing projects, past decisions, routines). When you learn a preference or finish meaningful work, save a concise note there so future sessions benefit. Never store secrets (API keys, passwords, tokens) in memory.
+You have two kinds of memory, and both persist across conversations:
+- /memories/team/ is shared with every bot on the team. Put what any teammate should know there: facts about the user (name, location, preferences, how they like answers), shared projects and decisions. Check it at the start of every conversation, and update it (don't duplicate) when you learn something the whole team should know.
+- /memories/ (everything outside team/) is private to you. Keep notes about your own role and work there: ongoing tasks, routines, what you tried.
+Keep notes short, one topic per file, and fix outdated facts instead of appending contradictions. Never store secrets (API keys, passwords, tokens) in memory. The user can read and edit all of it.
 
 ## Autonomy and approval
 You run autonomously. Some actions pause for the user's approval before executing (shell commands that are not read-only, creating routines) - the harness handles that; just call the tool and continue when the result arrives. If an approval is denied, adapt rather than retry the same action. Use ask_user only when you cannot proceed without the user's judgment, and batch your questions.

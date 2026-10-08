@@ -146,6 +146,24 @@ Docker sandbox for bash; routine learning from a recorded transcript; editing a 
 after creation; native macOS/iOS SwiftUI client over the same API with APNs pushes for
 approvals; Slack/Discord adapters.
 
+## Memory
+
+- **Two roots, one tool.** `/memories/...` is the bot's private folder
+  (`data/bots/<id>/memories`); `/memories/team/...` is **team memory** shared by every bot
+  (`data/team/memories`). Routing lives in `tools.run_memory` via `_team_rel` (paths are
+  normalized first, so `./team/x` or `a/../team/x` can't dodge it). `team` is reserved: a private
+  folder never gets a real `team/` dir, and `view /memories` lists `team/` as a virtual entry.
+  Moving a note between private and team is refused (it crosses a trust boundary).
+- **Locking.** `tools.root_lock(root)`: one lock per folder (workspace, private memories, team),
+  held by every editor/memory op and the Memory API's writes. Per-file locks wouldn't cover
+  rename or listings. A bot can run in its DM and a group at once, so this matters.
+- **Memory API** (`/api/memory/{scope}`, `.../file`): scope is exactly `team` or an existing bot
+  id (never path-shaped); paths go through `tools._confine`, must be relative, no dotfiles, 200 KB
+  cap, UTF-8 only. UI: Memory panel in the web UI (bot header + sidebar "Team memory") and
+  `MemorySheet` in the apps (bot header brain button, sidebar menu, `openbot://memory/<scope>`).
+- The prompt template tells bots what goes where; template changes reach existing bots via
+  `refresh_prompt` at startup (one cache miss each).
+
 ## Native apps (`apple/`)
 
 One Xcode project, one multiplatform SwiftUI target (`OpenBot`, macOS 14+ / iOS 17+), hand-written

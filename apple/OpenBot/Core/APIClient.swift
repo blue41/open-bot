@@ -40,8 +40,8 @@ final class APIClient: @unchecked Sendable {
         return r
     }
 
-    func call<T: Decodable>(_ method: String = "GET", _ path: String, body: [String: Any]? = nil, as type: T.Type = T.self) async throws -> T {
-        let (data, resp) = try await session.data(for: request(method, path, body: body))
+    func call<T: Decodable>(_ method: String = "GET", _ path: String, body: [String: Any]? = nil, query: [String: String] = [:], as type: T.Type = T.self) async throws -> T {
+        let (data, resp) = try await session.data(for: request(method, path, body: body, query: query))
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             let detail = (try? JSONDecoder().decode(JSONValue.self, from: data))?["detail"]?.string
@@ -51,8 +51,8 @@ final class APIClient: @unchecked Sendable {
     }
 
     @discardableResult
-    func send(_ method: String, _ path: String, body: [String: Any]? = nil) async throws -> JSONValue {
-        try await call(method, path, body: body, as: JSONValue.self)
+    func send(_ method: String, _ path: String, body: [String: Any]? = nil, query: [String: String] = [:]) async throws -> JSONValue {
+        try await call(method, path, body: body, query: query, as: JSONValue.self)
     }
 
     /// Server-sent events for one channel ('bot:<id>', 'group:<id>', 'sidebar').

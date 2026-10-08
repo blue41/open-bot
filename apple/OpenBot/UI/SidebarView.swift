@@ -40,6 +40,8 @@ struct SidebarView: View {
                 Menu {
                     Button("New specialist…") { showNewBot = true }
                     Button("New group chat…") { showNewGroup = true }
+                    Divider()
+                    Button("Team memory…") { model.memoryRequest = MemoryRequest(id: "team") }
                 } label: { Label("New", systemImage: "plus") }
             }
             #if os(iOS)

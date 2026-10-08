@@ -25,8 +25,10 @@ on the same Wi-Fi. Built on Claude.
 - **Real work, safely.** Each bot has a private workspace with a shell, a file editor and web
   search. Read-only shell commands run on their own. Anything else waits for your **Approve or
   Deny**, unless you switch that bot to **Auto**.
-- **Memory and routines.** Bots keep notes in their own memory folder, and you can ask for
-  recurring jobs ("every weekday at 9…") that run on a schedule.
+- **Memory you can see.** Each bot keeps private notes, and **team memory** is shared by every
+  bot: tell one bot your preferences and the whole team knows. Read, edit or delete any note
+  from the **Memory** panel.
+- **Routines.** Ask for recurring jobs ("every weekday at 9…") that run on a schedule.
 - **Clear replies.** Each answer folds its reasoning and tool steps ("✓ Ran 3 steps · memory,
   bash") behind a click, so the chat stays readable and nothing is hidden.
 
@@ -151,12 +153,13 @@ run.sh              start / stop / restart / status / logs
 | GET | `/api/events?channel=` | live events: `bot:<id>`, `group:<id>`, `sidebar` |
 | GET · POST | `/api/pending` · `/api/pending/{id}` · `/api/pending/{id}/answer` | approvals and questions |
 | GET/POST · POST · PATCH · DELETE | `/api/routines` … | routines |
+| GET · PUT · DELETE | `/api/memory/{team or bot id}` · `.../file?path=` | read and edit memory |
 | GET | `/api/pairing` | address + token for the iPhone app (this Mac only) |
 
 ## Development
 
 ```bash
-.venv/bin/pytest                    # 62 tests, no API calls (the model is faked)
+.venv/bin/pytest                    # 70 tests, no API calls (the model is faked)
 xcodebuild -project apple/OpenBot.xcodeproj -scheme OpenBot -destination 'platform=macOS' build
 xcodebuild -project apple/OpenBot.xcodeproj -scheme OpenBot -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 ```

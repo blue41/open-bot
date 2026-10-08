@@ -171,6 +171,29 @@
   #send { padding: 6px 12px; border-radius: 7px; background: var(--text); color: #141312; font-size: 12.5px; font-weight: 600; border: 0; }
   #send:hover { background: #fff; }
 
+  /* ---------- memory panel ---------- */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 50; padding: 16px; }
+  .overlay[hidden] { display: none; }
+  .mpanel { width: min(900px, 100%); height: min(600px, 100%); background: var(--s1); border: 1px solid var(--line3); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+  .mhead { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .mhead .title { font-weight: 600; font-size: 15px; }
+  .mhead .close { margin-left: auto; }
+  .mtabs { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--s3); border: 1px solid var(--line); }
+  .mtabs button { padding: 4px 10px; border-radius: 6px; font-size: 12px; border: 0; background: none; color: var(--muted); }
+  .mtabs button.on { background: var(--text); color: #141312; }
+  .mbody { flex: 1; display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 0; }
+  .mlist { border-right: 1px solid var(--line); overflow: auto; padding: 10px 8px; display: flex; flex-direction: column; gap: 2px; }
+  .mfile { text-align: left; background: none; border: 1px solid transparent; border-radius: 7px; padding: 7px 10px; color: var(--text2); font: 12.5px var(--mono); display: flex; justify-content: space-between; gap: 8px; }
+  .mfile:hover { background: var(--s3); }
+  .mfile.on { background: var(--s4); border-color: var(--line2); }
+  .mfile .sz { color: var(--dim2); font-size: 10.5px; }
+  .mhint { font-size: 12px; color: var(--muted2); padding: 6px 10px 10px; line-height: 1.45; }
+  .medit { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 14px; gap: 10px; }
+  .medit textarea { flex: 1; resize: none; font: 13px/1.55 var(--mono); background: var(--bg); border: 1px solid var(--line3); border-radius: 8px; padding: 12px; color: var(--text2); outline: none; }
+  .medit .bar { display: flex; gap: 8px; align-items: center; }
+  .mempty { margin: auto; text-align: center; color: var(--muted2); font-size: 13px; max-width: 320px; line-height: 1.5; }
+  @media (max-width: 760px) { .mbody { grid-template-columns: 1fr; grid-template-rows: 140px minmax(0,1fr); } .mlist { border-right: 0; border-bottom: 1px solid var(--line); } }
+
   @media (max-width: 760px) {
     body { grid-template-columns: 210px minmax(0, 1fr); }
     header { flex-wrap: wrap; padding: 14px 16px; }
@@ -201,6 +224,8 @@
       <div style="display:flex; gap:6px;"><button class="btn primary sm" id="group-create">Create</button><button class="btn sm" id="group-cancel">Cancel</button></div>
     </div>
     <div id="nav-groups"></div>
+    <div class="sechead label"><span>Memory</span></div>
+    <div class="row" id="team-memory-row" title="Notes every bot shares: your profile, preferences, shared projects"><div class="tile" style="width:28px;height:28px;border-radius:7px;background:var(--s5);color:var(--muted);font-size:13px">◇</div><div class="info"><span class="nm">Team memory</span><span class="sub">Shared by every bot</span></div></div>
   </div>
   <div class="foot"><span class="dot" id="fdot"></span><span id="fmodel"></span><button id="preflight" title="Make a tiny real API call to check your credentials">check auth</button></div>
 </aside>
@@ -217,6 +242,7 @@
     </div>
   </div>
 </main>
+<div class="overlay" id="memory" hidden></div>
 <script>
 const $ = (s) => document.querySelector(s);
 const api = async (path, opts = {}) => {
@@ -496,9 +522,10 @@ function renderBotView() {
     <div class="who"><span class="nm">${esc(b.name)}${b.is_main ? ' <span class="tag">MAIN</span>' : ""}<button class="iconbtn" id="editbot" title="Rename or change role">✎</button>
       <span class="status"><span class="dot ${view.status === "running" ? "pulse" : ""}" style="background:${view.status === "running" ? GREEN : view.status.startsWith("awaiting") ? AMBER : view.status === "error" ? "var(--red)" : GREY}"></span>${esc(STATUS_TEXT[view.status] || view.status)}</span></span>
       <span class="role">${esc(b.role || "")}</span></div>
-    <div class="hright">${b.is_main ? "" : '<button class="btn sm" id="makemain" title="Lead its groups and get unaddressed group messages">Make main</button>'}
+    <div class="hright"><button class="btn sm" id="openmemory" title="What ${esc(b.name)} remembers, and team memory">Memory</button>${b.is_main ? "" : '<button class="btn sm" id="makemain" title="Lead its groups and get unaddressed group messages">Make main</button>'}
       <span class="label">Autonomy</span><div class="seg">${AUTONOMY.map(([v, l, t]) => `<button data-auto="${v}" title="${esc(t)}" class="${v === b.autonomy ? "on" : ""}">${l}</button>`).join("")}</div></div>`;
   $("#editbot").onclick = () => editBot(b);
+  $("#openmemory").onclick = () => openMemory(b.id);
   if ($("#makemain")) $("#makemain").onclick = async () => { await api(`/api/bots/${b.id}`, { method: "PATCH", body: JSON.stringify({ is_main: true }) }); await reloadBot(); };
   document.querySelectorAll("[data-auto]").forEach((x) => x.onclick = () => setAutonomy(x.dataset.auto));
   renderRoutines();
@@ -774,6 +801,86 @@ $("#preflight").onclick = async () => {
   } catch (e) { btn.textContent = "auth failed"; btn.title = e.message; }
   finally { btn.disabled = false; }
 };
+
+// ---------- memory panel ----------
+// What bots remember: a bot's private notes (/memories) and team memory (/memories/team).
+const mem = { scope: "team", botId: null, files: [], current: null, draft: "", isNew: false };
+async function openMemory(botId) {
+  mem.botId = botId || null;
+  mem.scope = botId || "team";
+  mem.current = null; mem.isNew = false;
+  $("#memory").hidden = false;
+  await loadMemoryFiles();
+}
+function closeMemory() {
+  if (mem.current && mem.draft !== mem.current.content && !confirm("Discard unsaved changes?")) return;
+  $("#memory").hidden = true;
+}
+async function loadMemoryFiles() {
+  try { mem.files = (await api(`/api/memory/${encodeURIComponent(mem.scope)}`)).files; }
+  catch (e) { mem.files = []; alert(e.message); }
+  renderMemory();
+}
+async function openMemoryFile(path) {
+  try {
+    const r = await api(`/api/memory/${encodeURIComponent(mem.scope)}/file?path=${encodeURIComponent(path)}`);
+    mem.current = { path, content: r.content }; mem.draft = r.content; mem.isNew = false;
+  } catch (e) { alert(e.message); }
+  renderMemory();
+}
+function renderMemory() {
+  const bot = mem.botId && side.bots.find((b) => b.id === mem.botId);
+  const tabs = (bot ? [[bot.id, `${bot.name}'s notes`]] : []).concat([["team", "Team"]]);
+  const hint = mem.scope === "team"
+    ? "Shared with every bot. Facts about you, your preferences and shared projects belong here."
+    : `Private to ${bot ? esc(bot.name) : "this bot"}: notes about its own role and work.`;
+  const fmtSize = (n) => n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`;
+  let editor;
+  if (mem.current || mem.isNew) {
+    editor = `<div class="medit">
+      <div class="bar">${mem.isNew ? `<input class="field" id="mem-path" placeholder="file name, e.g. preferences.md" style="flex:1">` : `<span class="mono" style="font-size:12.5px;color:var(--text2)">${esc(mem.current.path)}</span>`}</div>
+      <textarea id="mem-text" spellcheck="false">${esc(mem.draft)}</textarea>
+      <div class="bar"><button class="btn primary sm" id="mem-save">Save</button>
+        ${mem.isNew ? "" : '<button class="btn danger sm" id="mem-delete">Delete</button>'}
+        <span id="mem-msg" style="font-size:12px;color:var(--muted2)"></span></div></div>`;
+  } else {
+    editor = `<div class="medit"><div class="mempty">${mem.files.length ? "Pick a note to read or edit it." : "No notes yet. Bots add notes here as they learn, or you can add one."}</div></div>`;
+  }
+  $("#memory").innerHTML = `<div class="mpanel" role="dialog" aria-label="Memory">
+    <div class="mhead"><span class="title">Memory</span>
+      <div class="mtabs">${tabs.map(([sc, label]) => `<button data-scope="${esc(sc)}" class="${sc === mem.scope ? "on" : ""}">${esc(label)}</button>`).join("")}</div>
+      <button class="btn sm close" id="mem-close">Close</button></div>
+    <div class="mbody">
+      <div class="mlist"><div class="mhint">${hint}</div>
+        <button class="btn sm" id="mem-new" style="margin:0 6px 8px">+ New note</button>
+        ${mem.files.map((f) => `<button class="mfile ${mem.current && mem.current.path === f.path ? "on" : ""}" data-path="${esc(f.path)}" title="Updated ${esc(f.updated_at)}"><span>${esc(f.path)}</span><span class="sz">${fmtSize(f.size)}</span></button>`).join("")}
+      </div>${editor}</div></div>`;
+  $("#mem-close").onclick = closeMemory;
+  $("#mem-new").onclick = () => { mem.current = null; mem.isNew = true; mem.draft = ""; renderMemory(); $("#mem-path").focus(); };
+  document.querySelectorAll("#memory [data-scope]").forEach((b) => b.onclick = () => { mem.scope = b.dataset.scope; mem.current = null; mem.isNew = false; loadMemoryFiles(); });
+  document.querySelectorAll("#memory [data-path]").forEach((b) => b.onclick = () => openMemoryFile(b.dataset.path));
+  const ta = $("#mem-text");
+  if (ta) ta.oninput = () => { mem.draft = ta.value; };
+  if ($("#mem-save")) $("#mem-save").onclick = async () => {
+    const path = mem.isNew ? ($("#mem-path").value || "").trim() : mem.current.path;
+    if (!path) { $("#mem-path").focus(); return; }
+    try {
+      await api(`/api/memory/${encodeURIComponent(mem.scope)}/file`, { method: "PUT", body: JSON.stringify({ path, content: mem.draft }) });
+      mem.current = { path, content: mem.draft }; mem.isNew = false;
+      await loadMemoryFiles(); $("#mem-msg").textContent = "Saved";
+    } catch (e) { $("#mem-msg").textContent = e.message; $("#mem-msg").style.color = "var(--red)"; }
+  };
+  if ($("#mem-delete")) $("#mem-delete").onclick = async () => {
+    if (!confirm(`Delete ${mem.current.path}? Bots will forget it.`)) return;
+    try {
+      await api(`/api/memory/${encodeURIComponent(mem.scope)}/file?path=${encodeURIComponent(mem.current.path)}`, { method: "DELETE" });
+      mem.current = null; await loadMemoryFiles();
+    } catch (e) { alert(e.message); }
+  };
+}
+$("#memory").addEventListener("click", (e) => { if (e.target.id === "memory") closeMemory(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#memory").hidden) closeMemory(); });
+$("#team-memory-row").onclick = () => openMemory(null);
 
 // ---------- boot ----------
 (async () => {

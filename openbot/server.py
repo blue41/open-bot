@@ -20,7 +20,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import config
+from . import config, tools
 from .agent import Agent
 from .store import Store
 
@@ -479,6 +479,85 @@ async def answer(pending_id: str, body: AnswerIn):
     if not item or item["status"] != "pending" or item["kind"] != "question":
         raise HTTPException(404, "No such open question")
     asyncio.get_running_loop().run_in_executor(None, agent.resolve, pending_id, "answer", body.text)
+    return {"ok": True}
+
+
+# ---- memory (read and edit what bots remember) -------------------------------------
+MEMORY_MAX_BYTES = 200_000
+
+
+class MemoryWrite(BaseModel):
+    path: str
+    content: str
+
+
+def _memory_root(scope: str) -> Path:
+    """'team' or an existing bot id. Never a path: a path-shaped scope would be a traversal vector."""
+    if scope == "team":
+        return config.team_memory_dir()
+    if not store.get_bot(scope):
+        raise HTTPException(404, "No such bot")
+    return config.bot_dirs(scope)["memories"]
+
+
+def _memory_path(scope: str, path: str) -> tuple[Path, Path]:
+    root = _memory_root(scope)
+    if (path or "").strip().startswith("/"):
+        raise HTTPException(400, "Use a path relative to this memory, like notes.md")
+    rel = (path or "").strip().strip("/")
+    if not rel or rel.startswith("."):
+        raise HTTPException(400, "Give a file path like notes.md")
+    if scope != "team" and tools._team_rel(rel) is not None:
+        raise HTTPException(400, "'team' is reserved for team memory")
+    try:
+        return root, tools._confine(rel, root)
+    except tools.ToolError:
+        raise HTTPException(400, "Path is outside this memory")
+
+
+@app.get("/api/memory/{scope}")
+def list_memory(scope: str):
+    root = _memory_root(scope)
+    files = []
+    for p in sorted(root.rglob("*")):
+        rel = p.relative_to(root)
+        if p.is_file() and not any(part.startswith(".") for part in rel.parts):
+            st = p.stat()
+            files.append({"path": str(rel), "size": st.st_size,
+                          "updated_at": datetime.fromtimestamp(st.st_mtime).astimezone().isoformat(timespec="seconds")})
+    return {"scope": scope, "files": files}
+
+
+@app.get("/api/memory/{scope}/file")
+def read_memory(scope: str, path: str):
+    _, p = _memory_path(scope, path)
+    if not p.is_file():
+        raise HTTPException(404, "No such note")
+    try:
+        return {"path": path, "content": p.read_bytes()[:MEMORY_MAX_BYTES].decode("utf-8")}
+    except UnicodeDecodeError:
+        raise HTTPException(415, "Not a text file")
+
+
+@app.put("/api/memory/{scope}/file")
+def write_memory(scope: str, body: MemoryWrite):
+    root, p = _memory_path(scope, body.path)
+    data = body.content.encode("utf-8")
+    if len(data) > MEMORY_MAX_BYTES:
+        raise HTTPException(413, f"Notes are limited to {MEMORY_MAX_BYTES // 1000} KB")
+    with tools.root_lock(root):
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+    return {"ok": True, "path": str(p.relative_to(root.resolve()))}
+
+
+@app.delete("/api/memory/{scope}/file")
+def delete_memory(scope: str, path: str):
+    root, p = _memory_path(scope, path)
+    if not p.is_file():
+        raise HTTPException(404, "No such note")
+    with tools.root_lock(root):
+        p.unlink()
     return {"ok": True}
 
 

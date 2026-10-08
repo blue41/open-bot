@@ -97,6 +97,8 @@ struct BotChatView: View {
                     if bot.isMain { TagLabel(text: "MAIN") }
                     Button { editing = true } label: { Image(systemName: "pencil") }.buttonStyle(.plain).foregroundStyle(Theme.dim)
                         .help("Rename or change role")
+                    Button { model.memoryRequest = MemoryRequest(id: bot.id) } label: { Image(systemName: "brain") }
+                        .buttonStyle(.plain).foregroundStyle(Theme.dim).help("Memory: what \(bot.name) and the team remember")
                     StatusDot(color: Theme.statusColor(model.dmStatus), pulsing: model.dmStatus == "running")
                     Text(Theme.statusText(model.dmStatus)).font(Theme.mono(10.5)).foregroundStyle(Theme.dim)
                 }

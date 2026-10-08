@@ -49,7 +49,7 @@ struct NewBotSheet: View {
                 }
             }
         }
-        .frame(minWidth: 420, minHeight: 440)
+        .macMinSize(width: 420, height: 440)
     }
 }
 
@@ -89,7 +89,7 @@ struct NewGroupSheet: View {
             }
             .onAppear { if let m = model.mainBot { picked.insert(m.id) } }
         }
-        .frame(minWidth: 420, minHeight: 400)
+        .macMinSize(width: 420, height: 400)
     }
 }
 
@@ -131,7 +131,7 @@ struct EditBotSheet: View {
             }
             .onAppear { name = bot.name; role = bot.role }
         }
-        .frame(minWidth: 420, minHeight: 300)
+        .macMinSize(width: 420, height: 300)
     }
 }
 
@@ -168,7 +168,7 @@ struct ConnectView: View {
 
         if asSheet {
             NavigationStack { form.navigationTitle("Connection").toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } } }
-                .frame(minWidth: 440, minHeight: 360)
+                .macMinSize(width: 440, height: 360)
         } else {
             VStack(spacing: 18) {
                 HStack(spacing: 10) { StatusDot(color: Theme.green, size: 8); Text("Open Bot").font(.system(size: 22, weight: .bold)) }
@@ -199,6 +199,9 @@ struct RootView: View {
             } else {
                 ConnectView()
             }
+        }
+        .sheet(item: Binding(get: { model.memoryRequest }, set: { model.memoryRequest = $0 })) { req in
+            MemorySheet(bot: model.sidebar.bots.first { $0.id == req.id })
         }
         .preferredColorScheme(.dark)
         .tint(Theme.amber)

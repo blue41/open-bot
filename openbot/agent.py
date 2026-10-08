@@ -381,7 +381,7 @@ class Agent:
             if name == "str_replace_based_edit_tool":
                 return tools.run_editor(tool_input, dirs["workspace"]), False
             if name == "memory":
-                return tools.run_memory(tool_input, dirs["memories"]), False
+                return tools.run_memory(tool_input, dirs["memories"], config.team_memory_dir()), False
             if name == "schedule_routine":
                 spec = tools.validate_schedule_routine(tool_input)
                 next_run = croniter(spec["cron"], datetime.now()).get_next(datetime).isoformat(timespec="seconds")
