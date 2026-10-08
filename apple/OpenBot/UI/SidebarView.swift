@@ -62,7 +62,7 @@ struct SidebarView: View {
             StatusDot(color: model.health?.hasCredentials == true ? Theme.green : Theme.red)
             Text(model.health?.model ?? "").font(Theme.mono(11.5)).foregroundStyle(Theme.muted2)
             Spacer()
-            Text(model.health?.authMode == "oauth" ? "oauth" : (model.health?.hasCredentials == true ? "api key" : "no credentials"))
+            Text(model.health?.authMode == "oauth" ? "claude code" : (model.health?.hasCredentials == true ? "api key" : "no credentials"))
                 .font(Theme.mono(11)).foregroundStyle(Theme.dim2)
         }
         .padding(.horizontal, 16).padding(.vertical, 10)

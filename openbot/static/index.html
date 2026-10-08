@@ -1013,8 +1013,9 @@ $("#connectors-row").onclick = () => openConnectors();
   $("#dot").style.background = ok ? GREEN : "var(--red)";
   $("#fdot").style.background = ok ? GREEN : "var(--red)";
   $("#fmodel").textContent = health.default_model || health.model;
-  $("#preflight").textContent = ok ? "check auth" : "no credentials";
-  if (!ok) { const b = $("#banner"); b.style.display = "block"; b.textContent = "No Anthropic credentials found. Put ANTHROPIC_API_KEY or a Claude Code OAuth token (sk-ant-oat01-…) in .env, then restart the server."; }
+  $("#fmodel").title = { api_key: "Using the Claude API key (ANTHROPIC_API_KEY)", oauth: "Using the Claude Code token (CLAUDE_CODE_OAUTH_TOKEN)" }[health.auth_mode] || "";
+  $("#preflight").textContent = ok ? ({ api_key: "api key", oauth: "claude code" }[health.auth_mode] || "check auth") : "no credentials";
+  if (!ok) { const b = $("#banner"); b.style.display = "block"; b.textContent = health.auth_problem || "No Anthropic credentials found. Put ANTHROPIC_API_KEY (API key) or CLAUDE_CODE_OAUTH_TOKEN (Claude Code token) in .env, then restart the server."; }
   const sideEs = new EventSource("/api/events?channel=sidebar");
   sideEs.onmessage = refreshSidebar;
   setInterval(loadSidebar, 20000);

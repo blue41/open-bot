@@ -235,7 +235,8 @@ def index():
 @app.get("/api/health")
 def health():
     return {"ok": True, "model": config.MODEL, "default_model": config.MODEL,
-            "has_credentials": config.has_credentials(), "auth_mode": config.AUTH_MODE}
+            "has_credentials": config.has_credentials(), "auth_mode": config.AUTH_MODE,
+            "auth_problem": config.AUTH_PROBLEM}
 
 
 @app.get("/api/pairing")

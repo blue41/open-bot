@@ -50,12 +50,16 @@ cp .env.example .env        # then put one credential in .env (see below)
 Open **http://127.0.0.1:8765**. On first start you get a main bot named **Chief**; rename it, or
 any bot, with the ✎ next to its name.
 
-**Credentials (`.env`).** Use either one:
+**Credentials (`.env`).** You can keep both credentials in `.env`; `OPENBOT_USE_API_KEY` picks one.
 
 | Value | What it is |
 |---|---|
-| `ANTHROPIC_API_KEY=sk-ant-api03-…` | A Claude API key, billed to your API account |
-| `ANTHROPIC_API_KEY=sk-ant-oat01-…` | A Claude Code OAuth token, detected automatically and billed to your Claude subscription. An always-on bot will use that quota. |
+| `ANTHROPIC_API_KEY=sk-ant-api03-…` | A Claude API key, billed to your API account. The main way going forward. |
+| `CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-…` | A Claude Code OAuth token, billed to your Claude subscription. Good for testing; an always-on bot will use that quota. |
+| `OPENBOT_USE_API_KEY=on` / `off` | `on` uses the API key, `off` the Claude Code token. Unset: the API key if present, otherwise the token. It never silently switches: if the one it picks is missing, the UI says so. |
+
+Restart after changing any of these (`./run.sh restart`). The footer shows which one is in use.
+An older `.env` with the Claude Code token in `ANTHROPIC_API_KEY` keeps working.
 
 **Server control** (all commands return immediately; the server runs in the background):
 
@@ -142,7 +146,9 @@ run.sh              start / stop / restart / status / logs
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | none | API key or Claude Code OAuth token |
+| `ANTHROPIC_API_KEY` | none | Claude API key |
+| `CLAUDE_CODE_OAUTH_TOKEN` | none | Claude Code OAuth token |
+| `OPENBOT_USE_API_KEY` | auto | `on` = API key, `off` = Claude Code token |
 | `OPENBOT_MODEL` | `claude-opus-5-5` | Model for bots that don't pick their own |
 | `OPENBOT_PORT` | `8765` | Server port |
 | `OPENBOT_HOST` | `127.0.0.1` | `0.0.0.0` to allow the iPhone app on your Wi-Fi |
@@ -168,7 +174,7 @@ run.sh              start / stop / restart / status / logs
 ## Development
 
 ```bash
-.venv/bin/pytest                    # 83 tests, no API calls (the model is faked)
+.venv/bin/pytest                    # 90 tests, no API calls (the model is faked)
 xcodebuild -project apple/OpenBot.xcodeproj -scheme OpenBot -destination 'platform=macOS' build
 xcodebuild -project apple/OpenBot.xcodeproj -scheme OpenBot -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 ```

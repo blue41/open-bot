@@ -97,7 +97,11 @@ Credentials come from `.env` (API key or Claude Code OAuth token, see Auth below
   `fallbacks="default"` only where `config.use_fallbacks(model)`). `eager_input_streaming` only
   on the JSON-schema tools.
 - **Auth (`config.py`).** `_load_dotenv()` reads `.env` (no override of exported vars);
-  `_normalize_auth()` sets `AUTH_MODE`. A Claude Code OAuth token (`sk-ant-oat01-…`) is sent as a
+  `_normalize_auth()` sets `AUTH_MODE`. Two credentials can coexist: `ANTHROPIC_API_KEY` (API key)
+  and `CLAUDE_CODE_OAUTH_TOKEN`; `OPENBOT_USE_API_KEY` on/off picks one (unset = API key if
+  present). It never falls back silently; a missing choice sets `AUTH_PROBLEM` (shown in
+  `/api/health` and the UI). Exactly one of `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` is left in
+  the environment so the SDK can't send both. A Claude Code OAuth token (`sk-ant-oat01-…`) is sent as a
   Bearer token (`ANTHROPIC_AUTH_TOKEN`), never `x-api-key`; even if pasted into
   `ANTHROPIC_API_KEY` it is re-routed and the `x-api-key` var is cleared. OAuth requests add the
   `oauth-2025-04-20` beta, **prepend the Claude Code identity system block** (required — these

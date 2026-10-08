@@ -107,15 +107,14 @@ class Agent:
         self._drain_inbox(session_id)
         try:
             if not config.has_credentials():
-                self._fail(
-                    session_id,
-                    "No Anthropic credentials found. Put ANTHROPIC_API_KEY (API key) or a Claude Code "
-                    "OAuth token (sk-ant-oat01-...) in .env, or export it, then restart the server.",
-                )
+                self._fail(session_id, config.AUTH_PROBLEM or (
+                    "No Anthropic credentials found. Put ANTHROPIC_API_KEY (API key) or "
+                    "CLAUDE_CODE_OAUTH_TOKEN (Claude Code token) in .env, then restart the server."))
                 return
             self._loop(session_id)
         except anthropic.AuthenticationError:
-            self._fail(session_id, "Anthropic rejected the API key. Check ANTHROPIC_API_KEY and restart the server.")
+            var = "CLAUDE_CODE_OAUTH_TOKEN" if config.AUTH_MODE == "oauth" else "ANTHROPIC_API_KEY"
+            self._fail(session_id, f"Anthropic rejected the credential. Check {var} in .env and restart the server.")
         except anthropic.RateLimitError:
             self._fail(session_id, "Rate limited by the API. Wait a moment and send another message to continue.")
         except anthropic.APIStatusError as e:
@@ -193,7 +192,7 @@ class Agent:
         auth succeeded; only HTTP/connection errors mean it didn't.
         """
         if not config.has_credentials():
-            return {"ok": False, "detail": "No credentials found. Add one to .env and restart the server."}
+            return {"ok": False, "detail": config.AUTH_PROBLEM or "No credentials found. Add one to .env and restart the server."}
         system_blocks = []
         if config.AUTH_MODE == "oauth":
             system_blocks.append({"type": "text", "text": config.CLAUDE_CODE_IDENTITY})

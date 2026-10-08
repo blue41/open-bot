@@ -21,19 +21,57 @@ def _load_dotenv() -> None:
             os.environ.setdefault(key, value)
 
 
-def _normalize_auth() -> str:
-    """Figure out the auth mode and route the credential to the header the SDK expects.
+OAUTH_PREFIX = "sk-ant-oat01-"
+_ON, _OFF = {"1", "true", "yes", "on"}, {"0", "false", "no", "off"}
+AUTH_PROBLEM: str | None = None  # why there's no usable credential, for the UI
 
-    A Claude Code OAuth access token (sk-ant-oat01-...) must be sent as a Bearer token
-    (ANTHROPIC_AUTH_TOKEN), never as x-api-key (ANTHROPIC_API_KEY). Users commonly paste it
-    into ANTHROPIC_API_KEY, so detect it and move it. Returns 'oauth' | 'api_key' | 'none'.
+
+def _normalize_auth() -> str:
+    """Pick which credential to use and route it to the header the SDK expects.
+
+    Two credentials can live in .env side by side:
+      ANTHROPIC_API_KEY        a Claude API key (sk-ant-api03-...), sent as x-api-key
+      CLAUDE_CODE_OAUTH_TOKEN  a Claude Code OAuth token (sk-ant-oat01-...), sent as a Bearer token
+    OPENBOT_USE_API_KEY picks one: on = API key, off = Claude Code token, unset = the API key if
+    there is one, else the token. The flag never silently falls back: if it says "on" and there's
+    no API key, there are no credentials and AUTH_PROBLEM says why.
+
+    For older setups, an OAuth token pasted into ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN still
+    counts as the Claude Code token. Exactly one of ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN is
+    left set, so the SDK never sends both. Returns 'oauth' | 'api_key' | 'none'.
     """
-    token = os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("ANTHROPIC_API_KEY") or ""
-    if token.startswith("sk-ant-oat01-"):
-        os.environ["ANTHROPIC_AUTH_TOKEN"] = token
-        os.environ.pop("ANTHROPIC_API_KEY", None)  # don't also send x-api-key
+    global AUTH_PROBLEM
+    AUTH_PROBLEM = None
+    candidates = [os.environ.get(k, "").strip() for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN")]
+    api_key = next((v for v in candidates[:1] if v and not v.startswith(OAUTH_PREFIX)), "")
+    oauth = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "").strip() or next((v for v in candidates if v.startswith(OAUTH_PREFIX)), "")
+    if not oauth and candidates[1] and not candidates[1].startswith(OAUTH_PREFIX):
+        oauth = candidates[1]  # some other bearer token set explicitly in ANTHROPIC_AUTH_TOKEN
+
+    flag = os.environ.get("OPENBOT_USE_API_KEY", "").strip().lower()
+    if flag in _ON:
+        use_api_key = True
+    elif flag in _OFF:
+        use_api_key = False
+    else:
+        if flag:
+            AUTH_PROBLEM = f"OPENBOT_USE_API_KEY={flag!r} isn't on/off; using the default."
+        use_api_key = bool(api_key) or not oauth
+
+    os.environ.pop("ANTHROPIC_API_KEY", None)
+    os.environ.pop("ANTHROPIC_AUTH_TOKEN", None)
+    if use_api_key:
+        if api_key:
+            os.environ["ANTHROPIC_API_KEY"] = api_key
+            return "api_key"
+        if flag in _ON:
+            AUTH_PROBLEM = "OPENBOT_USE_API_KEY is on but ANTHROPIC_API_KEY isn't set (or holds a Claude Code token)."
+        return "none"
+    if oauth:
+        os.environ["ANTHROPIC_AUTH_TOKEN"] = oauth
         return "oauth"
-    return "api_key" if token else "none"
+    AUTH_PROBLEM = "OPENBOT_USE_API_KEY is off but there's no Claude Code token (CLAUDE_CODE_OAUTH_TOKEN)."
+    return "none"
 
 
 _load_dotenv()
@@ -184,6 +222,8 @@ def has_credentials() -> bool:
     """Mirror the SDK's credential resolution well enough to fail early with a clear message."""
     if AUTH_MODE != "none":
         return True
+    if os.environ.get("OPENBOT_USE_API_KEY", "").strip().lower() in _ON | _OFF:
+        return False  # the flag chose a credential that's missing; don't guess
     return (Path.home() / ".config" / "anthropic").exists()
 
 
