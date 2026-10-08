@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS bots (
     role TEXT NOT NULL DEFAULT '',
     is_main INTEGER NOT NULL DEFAULT 0,
     prompt_custom INTEGER NOT NULL DEFAULT 0,  -- 1 = hand-written prompt; never regenerate it
-    model TEXT                                 -- NULL = use the default model (config.MODEL)
+    model TEXT,                                -- NULL = use the default model (config.MODEL)
+    mac_control INTEGER NOT NULL DEFAULT 0     -- 1 = may operate this Mac (mac tool + screen control)
 );
 -- A "session" is internal storage for one transcript. The UI never lists them: each bot has
 -- exactly one 'dm', each group member has one 'group' session, and 'delegation' / 'routine' /
@@ -94,6 +95,7 @@ CREATE TABLE IF NOT EXISTS staged_results (
     position INTEGER NOT NULL,
     content TEXT NOT NULL,
     is_error INTEGER NOT NULL DEFAULT 0,
+    is_json INTEGER NOT NULL DEFAULT 0,        -- content is a JSON list of blocks (e.g. a screenshot)
     PRIMARY KEY (session_id, tool_use_id)
 );
 CREATE TABLE IF NOT EXISTS routines (
@@ -183,6 +185,11 @@ class Store:
             self.conn.execute("ALTER TABLE bots ADD COLUMN prompt_custom INTEGER NOT NULL DEFAULT 0")
         if "model" not in bot_cols:
             self.conn.execute("ALTER TABLE bots ADD COLUMN model TEXT")
+        if "mac_control" not in bot_cols:
+            self.conn.execute("ALTER TABLE bots ADD COLUMN mac_control INTEGER NOT NULL DEFAULT 0")
+        staged_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(staged_results)").fetchall()}
+        if "is_json" not in staged_cols:
+            self.conn.execute("ALTER TABLE staged_results ADD COLUMN is_json INTEGER NOT NULL DEFAULT 0")
 
     # ---- helpers -----------------------------------------------------------
     def _rows(self, sql: str, params: tuple = ()) -> list[dict[str, Any]]:
@@ -249,6 +256,9 @@ class Store:
             self.conn.execute("UPDATE bots SET is_main=0")
             self.conn.execute("UPDATE bots SET is_main=1 WHERE id=?", (bot_id,))
             self.conn.commit()
+
+    def set_bot_mac_control(self, bot_id: str, on: bool) -> None:
+        self._exec("UPDATE bots SET mac_control=? WHERE id=?", (1 if on else 0, bot_id))
 
     def set_bot_autonomy(self, bot_id: str, autonomy: str) -> None:
         self._exec("UPDATE bots SET autonomy=? WHERE id=?", (autonomy, bot_id))
@@ -415,6 +425,13 @@ class Store:
         """Transcript in the exact shape the Messages API expects."""
         return [{"role": r["role"], "content": r["content"]} for r in self.get_messages(session_id)]
 
+    def last_assistant_blocks(self, session_id: str) -> list:
+        """Content blocks of the most recent assistant message (to answer its tool calls)."""
+        row = self._row("SELECT content FROM messages WHERE session_id=? AND role='assistant' ORDER BY id DESC LIMIT 1",
+                        (session_id,))
+        content = json.loads(row["content"]) if row else []
+        return content if isinstance(content, list) else []
+
     def last_message_id(self, session_id: str) -> int:
         row = self._row("SELECT MAX(id) AS m FROM messages WHERE session_id=?", (session_id,))
         return (row and row["m"]) or 0
@@ -490,10 +507,15 @@ class Store:
         self._exec("UPDATE pending SET status=?, resolved_at=? WHERE id=?", (status, now_iso(), pending_id))
 
     # ---- staged tool results -----------------------------------------------
-    def stage_result(self, session_id: str, tool_use_id: str, position: int, content: str, is_error: bool = False) -> None:
+    def stage_result(self, session_id: str, tool_use_id: str, position: int, content: str | list,
+                     is_error: bool = False) -> None:
+        """content is text, or a list of content blocks (text/image) such as a screenshot."""
+        is_json = not isinstance(content, str)
         self._exec(
-            "INSERT OR REPLACE INTO staged_results (session_id, tool_use_id, position, content, is_error) VALUES (?,?,?,?,?)",
-            (session_id, tool_use_id, position, content, 1 if is_error else 0),
+            "INSERT OR REPLACE INTO staged_results (session_id, tool_use_id, position, content, is_error, is_json) "
+            "VALUES (?,?,?,?,?,?)",
+            (session_id, tool_use_id, position, json.dumps(content) if is_json else content, 1 if is_error else 0,
+             1 if is_json else 0),
         )
 
     def pop_staged(self, session_id: str) -> list[dict]:
@@ -501,6 +523,9 @@ class Store:
             rows = self._rows("SELECT * FROM staged_results WHERE session_id=? ORDER BY position", (session_id,))
             self.conn.execute("DELETE FROM staged_results WHERE session_id=?", (session_id,))
             self.conn.commit()
+        for r in rows:
+            if r.pop("is_json", 0):
+                r["content"] = json.loads(r["content"])
         return rows
 
     # ---- connectors ------------------------------------------------------------

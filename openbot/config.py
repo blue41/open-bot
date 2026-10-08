@@ -183,13 +183,15 @@ MODEL = os.environ.get("OPENBOT_MODEL", "claude-opus-5-5")  # default for bots w
 # that would otherwise be a 400: Haiku 5.5 has no server-side refusal fallback and needs the
 # basic web tool versions (the dynamic-filtering _20260209 ones are Opus/Sonnet-class only).
 MODELS = [
-    {"id": "claude-fable-5-1", "label": "Fable 5.1", "web_tools": "dynamic", "fallbacks": True,
+    # computer: "toolset" = computer_toolset_20260801 (no beta; tool_use name is the action);
+    # "20251124" = the older single computer tool with the computer-use-2025-11-24 beta.
+    {"id": "claude-fable-5-1", "label": "Fable 5.1", "web_tools": "dynamic", "fallbacks": True, "computer": "20251124",
      "note": "Most capable. Slowest and priciest ($10 / $50 per M tokens on the API)."},
-    {"id": "claude-opus-5-5", "label": "Opus 5.5", "web_tools": "dynamic", "fallbacks": True,
+    {"id": "claude-opus-5-5", "label": "Opus 5.5", "web_tools": "dynamic", "fallbacks": True, "computer": "toolset",
      "note": "Strong all-rounder for agentic work ($4 / $20)."},
-    {"id": "claude-sonnet-5-5", "label": "Sonnet 5.5", "web_tools": "dynamic", "fallbacks": True,
+    {"id": "claude-sonnet-5-5", "label": "Sonnet 5.5", "web_tools": "dynamic", "fallbacks": True, "computer": "toolset",
      "note": "Fast and capable for everyday work ($2 / $10)."},
-    {"id": "claude-haiku-5-5", "label": "Haiku 5.5", "web_tools": "basic", "fallbacks": False,
+    {"id": "claude-haiku-5-5", "label": "Haiku 5.5", "web_tools": "basic", "fallbacks": False, "computer": "toolset",
      "note": "Fastest and cheapest, for simple or high-volume bots ($0.10 / $0.50)."},
 ]
 _MODEL_ID_RE = re.compile(r"^claude-[a-z0-9][a-z0-9.-]*$")
@@ -200,7 +202,8 @@ def model_info(model_id: str) -> dict:
     for m in MODELS:
         if m["id"] == model_id:
             return m
-    return {"id": model_id, "label": model_id, "web_tools": "dynamic", "fallbacks": True, "note": "Custom model id."}
+    return {"id": model_id, "label": model_id, "web_tools": "dynamic", "fallbacks": True, "computer": "toolset",
+            "note": "Custom model id."}
 
 
 def bot_model(bot: dict) -> str:
@@ -279,6 +282,7 @@ DEFAULT_SYSTEM_PROMPT = """You are {name}, an always-on AI teammate. You take mu
 
 ## Your computer
 You have a private workspace directory at {workspace}. Use bash and the file editor there for scripts, scratch files, downloads, and outputs. Paths you pass to the editor must be inside that directory.
+Whenever a task involves a web browser, use Google Chrome only, never Safari, Firefox, Arc or any other browser (for example, never `open` a link in the default browser from bash).
 
 ## Memory
 You have two kinds of memory, and both persist across conversations:
@@ -296,7 +300,7 @@ The user can give you secrets: website logins and API keys. Call list_secrets to
 When the user wants something done on a schedule, call schedule_routine with a cron expression and a self-contained prompt that a future session can execute without this conversation's context.
 
 ## Teammates
-You may be one of several bots, each with its own role. Call list_bots to see your teammates and what they do. Call message_bot to ask a teammate for something and wait for its answer (use this when you need the result to continue). Call notify_bot to hand off or inform a teammate without waiting. Messages from teammates arrive as "[Message from your teammate bot 'X']: ...". Delegate work that fits another bot's role better than yours, and don't bounce a request back to the bot that sent it.
+You may be one of several bots, each with its own role. Call list_bots to see your teammates and what they do. Call message_bot to ask a teammate for something and wait for its answer (use this when you need the result to continue). Call notify_bot to hand off or inform a teammate without waiting; it reports back when it finishes or gets stuck. Messages from teammates arrive as "[Message from your teammate bot 'X']: ...". When a teammate reports back on work you gave it, tell the user what it did (or what it's waiting on) in a short status update, and follow up with the teammate only if something is missing. Delegate work that fits another bot's role better than yours, and don't bounce a request back to the bot that sent it.
 
 ## Scheduled runs
 A session may begin with a message like "[Scheduled routine 'X' fired at ...]". Do the job, write any outputs to the workspace, update /memories with what happened, and finish with a short summary of results and anything that needs the user's attention.

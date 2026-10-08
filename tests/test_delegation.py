@@ -73,7 +73,7 @@ def test_notify_bot_returns_immediately_and_runs_in_background(env, monkeypatch)
     store, agent, a, b, ses = env
     monkeypatch.setattr(agent, "run", fake_run(store, "done"))
     content, is_error = agent._message_bot(a, ses["id"], {"bot": "Beta", "message": "FYI"}, wait=False)
-    assert not is_error and "not waiting" in content
+    assert not is_error and "report" in content
     sub = store.list_sessions(b["id"])[0]
     for _ in range(50):  # background thread
         if store.get_session(sub["id"])["status"] == "idle":
@@ -98,3 +98,42 @@ def test_migration_adds_columns_to_old_database(tmp_path):
     store = Store(path)
     assert store.get_session("ses_1")["depth"] == 0
     assert store.get_bot("bot_1")["role"] == ""
+
+
+def _report(store, ses_id):
+    return [i["text"] for i in store.drain_inbox(ses_id)]
+
+
+def test_notify_bot_reports_back_to_parent(env, monkeypatch):
+    store, agent, a, b, ses = env
+    monkeypatch.setattr(agent, "deliver", lambda sid, text, trigger=True: store.enqueue_inbox(sid, text, trigger))
+    sub = store.create_session(b["id"], "d", origin="delegation", parent_session=ses["id"], depth=1)
+    before = store.last_message_id(sub["id"])
+    fake_run(store, "Booked the table for 7pm.")(sub["id"])
+    agent._after_run(sub["id"], before)
+    (text,) = _report(store, ses["id"])
+    assert text.startswith("[Message from your teammate bot 'Beta']: Update on the task")
+    assert "done" in text and "Booked the table for 7pm." in text and "status update" in text
+
+
+def test_report_back_says_when_paused(env, monkeypatch):
+    store, agent, a, b, ses = env
+    monkeypatch.setattr(agent, "deliver", lambda sid, text, trigger=True: store.enqueue_inbox(sid, text, trigger))
+    sub = store.create_session(b["id"], "d", origin="delegation", parent_session=ses["id"], depth=1)
+    fake_run(store, "", status="awaiting_approval")(sub["id"])
+    agent._after_run(sub["id"], 0)
+    (text,) = _report(store, ses["id"])
+    assert "approve" in text
+
+
+def test_message_bot_caller_gets_answer_not_a_second_report(env, monkeypatch):
+    store, agent, a, b, ses = env
+    monkeypatch.setattr(agent, "deliver", lambda sid, text, trigger=True: store.enqueue_inbox(sid, text, trigger))
+
+    def run(session_id):  # like Agent.run: the post-run hook fires inside the blocking call
+        before = store.last_message_id(session_id)
+        fake_run(store, "42")(session_id)
+        agent._after_run(session_id, before)
+    monkeypatch.setattr(agent, "run", run)
+    content, _ = agent._message_bot(a, ses["id"], {"bot": "Beta", "message": "6*7?"}, wait=True)
+    assert "42" in content and _report(store, ses["id"]) == []

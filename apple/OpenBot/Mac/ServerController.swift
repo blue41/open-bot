@@ -46,7 +46,8 @@ final class ServerController {
         // A .app gets a near-empty PATH; run.sh needs lsof (/usr/sbin), curl, ps.
         let env = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin",
                    "HOME": NSHomeDirectory(), "LANG": "en_US.UTF-8",
-                   "OPENBOT_HOST": allowLAN ? "0.0.0.0" : "127.0.0.1"]
+                   "OPENBOT_HOST": allowLAN ? "0.0.0.0" : "127.0.0.1",
+                   "OPENBOT_LAUNCHED_BY": "app"]  // so the server can name the app macOS asks about
         return await withCheckedContinuation { cont in
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/bin/bash")
