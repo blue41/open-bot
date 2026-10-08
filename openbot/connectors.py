@@ -23,6 +23,7 @@ import subprocess
 import threading
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
+from pathlib import Path
 
 log = logging.getLogger("openbot.connectors")
 
@@ -30,6 +31,9 @@ CONNECT_TIMEOUT = 30.0
 CALL_TIMEOUT = 120.0
 SECRET_PLACEHOLDER = "${SECRET}"
 BOT_DIR_PLACEHOLDER = "${BOT_DIR}"  # browser connectors: the bot's own folder (its browser profile)
+# Browser connectors: the DevTools endpoint of the bot's own headless Chrome, which Open Bot starts
+# (browser_host.py) so the web UI can show it live. Filled in at connect time.
+BOT_BROWSER_PLACEHOLDER = "${BOT_BROWSER}"
 _NAME_OK = re.compile(r"[^A-Za-z0-9_-]")
 
 
@@ -98,7 +102,12 @@ def for_bot(spec: dict, bot_id: str | None) -> dict:
         return spec
     from . import config
     base = str(config.DATA_DIR / "bots" / bot_id) if bot_id else str(config.DATA_DIR / "connector-test")
-    sub = lambda v: str(v).replace(BOT_DIR_PLACEHOLDER, base)  # noqa: E731
+    uses_browser = any(BOT_BROWSER_PLACEHOLDER in str(v) for v in [*(spec.get("args") or []), *(spec.get("env") or {}).values()])
+    cdp = ""
+    if uses_browser:
+        from .browser_host import host
+        cdp = host.ensure(Path(base) / "browser")
+    sub = lambda v: str(v).replace(BOT_DIR_PLACEHOLDER, base).replace(BOT_BROWSER_PLACEHOLDER, cdp)  # noqa: E731
     return {**spec, "args": [sub(a) for a in spec.get("args") or []],
             "env": {k: sub(v) for k, v in (spec.get("env") or {}).items()}}
 
@@ -314,12 +323,12 @@ PRESETS = [
      "secret_command": "gh auth token",
      "note": "Runs GitHub's official MCP server on this Mac. Needs Docker."},
     {"key": "browser", "label": "Web browser", "name": "Browser", "kind": "stdio", "browser": True,
-     "command": "npx", "args": ["-y", "@playwright/mcp@0.0.83", "--headless", "--browser", "chrome",
-                                "--user-data-dir", "${BOT_DIR}/browser", "--output-dir", "${BOT_DIR}/browser-output"],
+     "command": "npx", "args": ["-y", "@playwright/mcp@0.0.83", "--cdp-endpoint", "${BOT_BROWSER}",
+                                "--output-dir", "${BOT_DIR}/browser-output"],
      "secret_hint": "",
      "note": "A web browser bots drive themselves (Playwright). Each bot gets its own browser and "
              "profile, so it stays signed in and never shares another bot's logins. Bots sign in with "
-             "the website logins in Secrets. Needs Node.js and Google Chrome."},
+             "the website logins in Secrets. You can watch it live from the bot's Browser panel. Needs Node.js and Google Chrome."},
     {"key": "filesystem", "label": "Folder on this Mac", "name": "Files", "kind": "stdio",
      "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/Users/you/Documents/shared"],
      "secret_hint": "", "note": "Lets bots read and write one folder. Change the last argument to the folder. Needs Node.js."},
