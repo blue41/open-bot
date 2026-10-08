@@ -12,3 +12,5 @@ apple/build/
 DerivedData/
 # Design reference screenshots (5 MB); the design source itself is kept
 design/uploads/
+# Playwright MCP output if a browser connector runs without --output-dir
+.playwright-mcp/

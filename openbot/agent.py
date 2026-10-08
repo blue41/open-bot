@@ -10,6 +10,7 @@ Transcript rules (preserved thinking on Opus 5.5): append-only, always store the
 back in a single user message - partial results are staged until every gated call resolves.
 """
 
+import json
 import logging
 import re
 import threading
@@ -22,6 +23,7 @@ from croniter import croniter
 from . import config, policy, tools
 from .connectors import manager as connectors
 from .store import Store, now_iso
+from .vault import PLACEHOLDER as LOGIN_PLACEHOLDER, SecretError, fill as fill_logins, host_matches, host_of, placeholders, vault
 
 log = logging.getLogger("openbot.agent")
 
@@ -284,7 +286,7 @@ class Agent:
         out = []
         for spec in self.store.bot_connectors(bot["id"]):
             try:
-                out += connectors.ensure(spec)
+                out += connectors.ensure(spec, bot["id"])
             except RuntimeError as e:
                 log.warning("bot %s: %s", bot["name"], e)
                 if session_id:
@@ -387,6 +389,11 @@ class Agent:
 
     def _approval_reason(self, name: str, tool_input: dict, bot: dict) -> str | None:
         autonomy = bot.get("autonomy", "supervised")
+        if name == "run_with_secrets":
+            names = tool_input.get("secrets")
+            granted = {x["name"] for x in self.store.bot_secrets(bot["id"])}
+            if not isinstance(names, list) or not names or not set(map(str, names)) <= granted:
+                return None  # it will only fail with an error; don't ask the user to approve that
         ct = connectors.tool(name)
         if ct:
             if ct.read_only or autonomy == "autonomous":
@@ -395,6 +402,17 @@ class Agent:
         return policy.approval_reason(name, tool_input, autonomy)
 
     def _execute(self, name: str, tool_input: dict, bot: dict, session_id: str) -> tuple[str, bool]:
+        """Run a tool, scrub every secret value from its result, then truncate it. Scrub here,
+        before the result is staged (transcripts are append-only, so a leaked value could never be
+        taken back), and before truncating, so a cut can't leave part of a value behind."""
+        content, is_error = self._execute_raw(name, tool_input, bot, session_id)
+        try:
+            return tools._truncate(vault.scrub(self.store, content)), is_error
+        except Exception:  # noqa: BLE001 - if we can't check, don't risk passing a value through
+            log.exception("secret scrubbing failed")
+            return "Error: the result couldn't be checked for secrets, so it was withheld.", True
+
+    def _execute_raw(self, name: str, tool_input: dict, bot: dict, session_id: str) -> tuple[str, bool]:
         dirs = config.bot_dirs(bot["id"])
         log.info("session %s exec %s: %s", session_id, name, tools.describe_call(name, tool_input))
         try:
@@ -412,16 +430,21 @@ class Agent:
                 return f"Routine '{spec['name']}' created (id {routine['id']}). Next run: {next_run}.", False
             if name == "list_bots":
                 return self._list_teammates(bot), False
+            if name == "list_secrets":
+                return self._list_secrets(bot), False
+            if name == "run_with_secrets":
+                command, names = tools.validate_run_with_secrets(tool_input)
+                env = vault.env_for(self.store, bot["id"], names)
+                return tools.run_bash({"command": command}, dirs["workspace"], extra_env=env), False
             if name in ("message_bot", "notify_bot"):
                 return self._message_bot(bot, session_id, tool_input, wait=(name == "message_bot"))
             if "__" in name:  # a connector tool; reconnect first if the server restarted since it was requested
                 if not connectors.owns(name):
                     self._connector_tools(bot)
                 if connectors.owns(name):
-                    text, is_error = connectors.call(name, tool_input)
-                    return tools._truncate(text), is_error
+                    return self._call_connector(name, tool_input, bot)
             return f"Unknown tool {name!r}", True
-        except tools.ToolError as e:
+        except (tools.ToolError, SecretError) as e:
             return f"Error: {e}", True
         except Exception as e:  # noqa: BLE001 - tool bugs become model-visible errors, not crashes
             log.exception("tool %s failed", name)
@@ -436,6 +459,95 @@ class Agent:
             role = other.get("role") or "(no role description)"
             lines.append(f"- {other['name']}: {role}")
         return "Your teammates:\n" + "\n".join(lines) if lines else "You have no teammate bots yet."
+
+    def _list_secrets(self, bot: dict) -> str:
+        granted = self.store.bot_secrets(bot["id"])
+        if not granted:
+            return "The user hasn't given you any secrets. They can add them in Secrets and tick you."
+        logins = [s for s in granted if s["domains"]]
+        others = [s for s in granted if not s["domains"]]
+        out = []
+        if logins:
+            out.append("Website logins. To sign in, open the site in your browser connector and type "
+                       "{{NAME.username}} and {{NAME.password}} into the login form (browser_type or "
+                       "browser_fill_form). They are filled in only on the listed sites:")
+            out += [f"- {s['name']}: {', '.join(s['domains'])}"
+                    + (f" · username {s['username']}" if s["username"] else "")
+                    + (f" · {s['description']}" if s["description"] else "") for s in logins]
+        if others:
+            out.append("Keys for commands. Use them with run_with_secrets, as $NAME:")
+            out += [f"- {s['name']}: {s['description'] or '(no description)'}" for s in others]
+        return "\n".join(out)
+
+    # Where a saved login may be typed: (target ref, element description, text) per form field.
+    _FILL_SPOTS = {
+        "browser_type": lambda a: [(a.get("target"), a.get("element"), a.get("text"))],
+        "browser_fill_form": lambda a: [(f.get("target"), f.get("name"), f.get("value"))
+                                        for f in a.get("fields") or [] if isinstance(f, dict)],
+    }
+    # Run on the target element itself: its own frame's URL (so a cross-site iframe on the right
+    # page doesn't count) and whether it is a password field.
+    _FIELD_PROBE = "(el) => JSON.stringify({type: (el.type || el.tagName || '').toLowerCase(), url: el.ownerDocument.location.href})"
+
+    def _call_connector(self, wire: str, tool_input: dict, bot: dict) -> tuple[str, bool]:
+        """Call a connector tool. On a browser connector, {{NAME.password}} / {{NAME.username}}
+        placeholders are replaced with the saved login, but only in the text typed into a form
+        field, and only after asking the browser about that very field: its frame must be on one
+        of the login's sites, and a password only goes into a password field. The stored tool
+        call keeps the placeholder; only the outgoing call carries the value."""
+        t = connectors.tool(wire)
+        names = placeholders(tool_input)
+        if names:
+            if not t.per_bot or t.name not in self._FILL_SPOTS:
+                return ("Saved logins ({{NAME.password}}) can only be typed into a form field, with the "
+                        "browser's browser_type or browser_fill_form."), True
+            spots = [sp for sp in self._FILL_SPOTS[t.name](tool_input) if placeholders(sp[2])]
+            stripped = {k: v for k, v in tool_input.items() if k not in ("text", "fields")}
+            if placeholders(stripped) or any(placeholders([sp[0], sp[1]]) for sp in spots) or any(
+                    placeholders({k: v for k, v in f.items() if k != "value"})
+                    for f in tool_input.get("fields") or [] if isinstance(f, dict)):
+                return "Saved logins can only go in the text typed into a field, nowhere else.", True
+            granted = {s["name"]: s for s in self.store.bot_secrets(bot["id"])}
+            missing = sorted(n for n in names if n not in granted or not granted[n]["domains"])
+            if missing:
+                return f"You don't have a website login named {', '.join(missing)}. Call list_secrets.", True
+            for target, element, text in spots:
+                if not isinstance(target, str) or not target:
+                    return "Say which field to type the login into (its ref from the page snapshot).", True
+                probe = {"function": self._FIELD_PROBE, "target": target}
+                if isinstance(element, str) and element:
+                    probe["element"] = element
+                out, err = connectors.call(wire, probe, bot["id"], tool_name="browser_evaluate")
+                field = _evaluated_json(out) if not err else {}
+                url = field.get("url", "") if isinstance(field, dict) else ""
+                host = host_of(url)
+                used = [(m.group(1), m.group(2) != "username") for m in LOGIN_PLACEHOLDER.finditer(text)]
+                wrong = sorted({n for n, _ in used if not host_matches(host, granted[n]["domains"])})
+                if wrong:
+                    sites = "; ".join(f"{n}: {', '.join(granted[n]['domains'])}" for n in wrong)
+                    return (f"Not filled in: that field is on {host or url or 'an unknown page'}, and {', '.join(wrong)} "
+                            f"may only be used on its own site ({sites}). Open the right login page first."), True
+                if any(is_pw for _, is_pw in used) and field.get("type") != "password":
+                    return ("Not filled in: a password can only be typed into a password field, and that field "
+                            f"is a {field.get('type') or 'unknown'} field. Take a snapshot and pick the password box."), True
+            values = {n: vault.get(granted[n]["id"]) for n in names}
+            if any(v is None for v in values.values()):
+                return "That login has no password saved. Ask the user to set it in Secrets.", True
+            tool_input = fill_logins(tool_input, granted, values)
+        text, is_error = connectors.call(wire, tool_input, bot["id"])
+        if t.per_bot and not is_error:
+            text += self._login_hint(text, bot)
+        return text, is_error
+
+    def _login_hint(self, result: str, bot: dict) -> str:
+        """After a browser step, point out a saved login for the page the browser is on."""
+        host = host_of(_page_url(result))
+        hits = [s for s in self.store.bot_secrets(bot["id"]) if host_matches(host, s["domains"])]
+        if not hits:
+            return ""
+        names = ", ".join(s["name"] + (f" (username {s['username']})" if s["username"] else "") for s in hits)
+        return (f"\n\n[Open Bot] You have a saved login for {host}: {names}. If this page asks you to sign in, "
+                f"type {{{{{hits[0]['name']}.username}}}} and {{{{{hits[0]['name']}.password}}}} into the form.")
 
     def _message_bot(self, bot: dict, session_id: str, tool_input: dict, wait: bool) -> tuple[str, bool]:
         """Deliver a message to a teammate bot in a new conversation on its side.
@@ -616,3 +728,25 @@ class Agent:
         next_run = croniter(routine["cron"], datetime.now()).get_next(datetime).isoformat(timespec="seconds")
         self.store.mark_routine_run(routine["id"], fired_at, next_run)
         return session
+
+
+_PAGE_URL = re.compile(r"Page URL:\s*(\S+)")
+
+
+_RESULT = re.compile(r"### Result\s*\n(\".*?\")\s*(?:\n|$)")
+
+
+def _evaluated_json(browser_result: str) -> dict:
+    """The object a browser_evaluate function returned as a JSON string, or {}."""
+    m = _RESULT.search(browser_result or "")
+    try:
+        value = json.loads(json.loads(m.group(1))) if m else {}
+    except (ValueError, TypeError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _page_url(browser_result: str) -> str:
+    """The browser's current page, from a Playwright MCP result ('- Page URL: https://...')."""
+    m = _PAGE_URL.findall(browser_result or "")
+    return m[-1] if m else ""

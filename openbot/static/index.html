@@ -35,6 +35,8 @@
   aside { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
   .brand { display: flex; align-items: center; gap: 10px; padding: 18px 18px 14px; }
   .brand b { font-weight: 700; font-size: 15px; letter-spacing: -.01em; }
+  a.brand { color: inherit; text-decoration: none; cursor: pointer; border-radius: 8px; }
+  a.brand:hover b { color: var(--text); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--dim); }
   .nav { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 2px; padding: 0 8px 12px; }
   .sechead { display: flex; align-items: center; padding: 16px 10px 6px; }
   .sechead .plus { margin-left: auto; width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; font-size: 14px; color: var(--muted); background: none; border: 0; padding: 0; }
@@ -230,7 +232,7 @@
 </head>
 <body>
 <aside>
-  <div class="brand"><span class="dot" id="dot" style="width:8px;height:8px"></span><b>Open Bot</b></div>
+  <a class="brand" id="brand" href="/#main" title="Go to your main bot"><span class="dot" id="dot" style="width:8px;height:8px"></span><b>Open Bot</b></a>
   <div class="nav">
     <div id="nav-main"></div>
     <div class="sechead label"><span>Specialists</span><button class="plus" id="new-bot" title="New bot">+</button></div>
@@ -252,6 +254,7 @@
     <div class="sechead label"><span>Team</span></div>
     <div class="row" id="team-memory-row" title="Notes every bot shares: your profile, preferences, shared projects"><div class="tile" style="width:28px;height:28px;border-radius:7px;background:var(--s5);color:var(--muted);font-size:13px">◇</div><div class="info"><span class="nm">Team memory</span><span class="sub">Shared by every bot</span></div></div>
     <div class="row" id="connectors-row" title="Give bots tools from other apps, like GitHub (MCP connectors)"><div class="tile" style="width:28px;height:28px;border-radius:7px;background:var(--s5);color:var(--muted);font-size:13px">⌁</div><div class="info"><span class="nm">Connectors</span><span class="sub" id="connectors-sub">GitHub and other apps</span></div></div>
+    <div class="row" id="secrets-row" title="API keys and passwords bots can use without seeing them"><div class="tile" style="width:28px;height:28px;border-radius:7px;background:var(--s5);color:var(--muted);font-size:13px">⚿</div><div class="info"><span class="nm">Secrets</span><span class="sub">Keys and passwords, kept in Keychain</span></div></div>
   </div>
   <div class="foot"><span class="dot" id="fdot"></span><span id="fmodel"></span><button id="preflight" title="Make a tiny real API call to check your credentials">check auth</button></div>
 </aside>
@@ -270,6 +273,7 @@
 </main>
 <div class="overlay" id="memory" hidden></div>
 <div class="overlay" id="connectors" hidden></div>
+<div class="overlay" id="secrets" hidden></div>
 <script>
 const $ = (s) => document.querySelector(s);
 const api = async (path, opts = {}) => {
@@ -428,6 +432,8 @@ function stepFor(b) {
     message_bot: ["ask", `${i.bot}: ${i.message || ""}`],
     notify_bot: ["notify", `${i.bot}: ${i.message || ""}`],
     list_bots: ["team", "list teammates"],
+    list_secrets: ["secrets", "list secrets"],
+    run_with_secrets: ["bash+secrets", `${(i.secrets || []).map((n) => "$" + n).join(" ")} ${i.command || ""}`],
     schedule_routine: ["routine", `${i.name || ""} · ${i.cron || ""}`],
     ask_user: ["ask you", i.question || ""],
   };
@@ -541,7 +547,9 @@ function pendingHtml(p) {
     return `<div class="card" data-pid="${p.id}"><div class="why">${esc(who)} has a question</div><div style="white-space:pre-wrap">${esc(p.reason)}</div>
       <div style="display:flex;gap:8px"><input class="field" style="flex:1" placeholder="Your answer"><button class="btn primary sm" data-answer>Answer</button></div></div>`;
   }
-  const what = p.tool_name === "bash" ? p.tool_input.command : JSON.stringify(p.tool_input, null, 2);
+  const what = p.tool_name === "bash" ? p.tool_input.command
+    : p.tool_name === "run_with_secrets" ? `# with ${(p.tool_input.secrets || []).join(", ")}\n${p.tool_input.command || ""}`
+    : JSON.stringify(p.tool_input, null, 2);
   return `<div class="card" data-pid="${p.id}"><div class="why">${esc(who)} wants to run ${esc(p.tool_name)} · ${esc(p.reason)}</div><pre>${esc(what)}</pre>
     <div class="acts"><button class="btn primary sm" data-decide="approve">Approve</button><button class="btn danger sm" data-decide="deny">Deny</button></div></div>`;
 }
@@ -993,6 +1001,12 @@ function renderMemory() {
 $("#memory").addEventListener("click", (e) => { if (e.target.id === "memory") closeMemory(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#memory").hidden) closeMemory(); });
 $("#team-memory-row").onclick = () => openMemory(null);
+$("#brand").onclick = (e) => {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;  // let "open in new tab" work
+  e.preventDefault();
+  const main = side.bots.find((b) => b.is_main) || side.bots[0];
+  if (main) open("bot", main.id);
+};
 
 // ---------- connectors panel (MCP) ----------
 // Tools from other apps. Adding or changing one is allowed only on the Mac running Open Bot.
@@ -1016,13 +1030,13 @@ function newFromPreset(p) {
   con.sel = null; con.test = null;
   con.draft = { name: p.name, kind: p.kind, url: p.url || "", command: p.command || "", argsText: (p.args || []).join("\n"),
     envText: kvText(p.env), headersText: kvText(p.headers), secret: "", secret_command: p.secret_command || "",
-    bot_ids: [], enabled: true, note: p.note, secret_hint: p.secret_hint, isNew: true };
+    bot_ids: [], enabled: true, browser: !!p.browser, note: p.note, secret_hint: p.secret_hint, isNew: true };
   renderConnectors();
 }
 function connectorBody(d) {
   return { name: d.name, kind: d.kind, url: d.kind === "http" ? d.url : null, command: d.kind === "stdio" ? d.command : null,
     args: d.argsText.split("\n").map((x) => x.trim()).filter(Boolean), env: kvParse(d.envText), headers: kvParse(d.headersText),
-    secret_command: d.secret_command || null, enabled: d.enabled, bot_ids: d.bot_ids, ...(d.secret !== null ? { secret: d.secret } : {}) };
+    secret_command: d.secret_command || null, enabled: d.enabled, browser: !!d.browser, bot_ids: d.bot_ids, ...(d.secret !== null ? { secret: d.secret } : {}) };
 }
 function renderConnectors() {
   const d = con.draft;
@@ -1103,6 +1117,78 @@ $("#connectors").addEventListener("click", (e) => { if (e.target.id === "connect
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#connectors").hidden) closeConnectors(); });
 $("#connectors-row").onclick = () => openConnectors();
 
+// ---------- secrets panel ----------
+// Values are write-only: the API never returns them. Changes are allowed only on this Mac.
+const sec = { list: [], backend: "", sel: null, draft: null };
+async function loadSecrets() { const r = await api("/api/secrets"); sec.list = r.secrets; sec.backend = r.backend; }
+async function openSecrets() {
+  $("#secrets").hidden = false;
+  try { await loadSecrets(); } catch (e) { alert(e.message); }
+  if (!sec.sel && !sec.draft && sec.list.length) selectSecret(sec.list[0].id); else { if (!sec.draft) newSecret(); renderSecrets(); }
+}
+function closeSecrets() { $("#secrets").hidden = true; }
+function selectSecret(id) {
+  const s = sec.list.find((x) => x.id === id);
+  sec.sel = id; sec.draft = s && { ...s, value: "", domainsText: s.domains.join(", "), bot_ids: [...s.bot_ids] };
+  renderSecrets();
+}
+function newSecret() { sec.sel = null; sec.draft = { name: "", description: "", username: "", domainsText: "", value: "", bot_ids: [], value_set: false, isNew: true }; }
+function renderSecrets() {
+  const d = sec.draft;
+  const right = !d ? "" : `<div class="medit cform">
+      <div class="note">For a <b>website login</b>, give the site and username: bots sign in by typing <span class="mono">{{${esc(d.name || "NAME")}.password}}</span> into the login form in their browser, and Open Bot fills it in only on that site. A <b>key</b> without a site is used in commands as <span class="mono">$${esc(d.name || "NAME")}</span>, and each such command asks you first. Bots never see the value.</div>
+      <div class="grid">
+        <label>Name</label><input class="field mono" id="s-name" value="${esc(d.name)}" placeholder="GITHUB" autocomplete="off" spellcheck="false">
+        <label title="Comma-separated. A domain also covers its subdomains.">Website</label><input class="field" id="s-domains" value="${esc(d.domainsText)}" placeholder="github.com (leave empty for an API key)" autocomplete="off" spellcheck="false" autocapitalize="off">
+        <label>Username</label><input class="field" id="s-user" value="${esc(d.username)}" placeholder="Email or username for the login" autocomplete="off" spellcheck="false" autocapitalize="off">
+        <label>What it's for</label><input class="field" id="s-desc" value="${esc(d.description)}" placeholder="e.g. Work GitHub account">
+        <label>${d.domainsText.trim() ? "Password" : "Value"}</label><input class="field" id="s-value" type="password" autocomplete="new-password" value="${esc(d.value)}" placeholder="${d.value_set ? "Saved. Type to replace." : d.isNew ? "Paste the key or password" : "Not set"}">
+        <label>Bots</label><div class="checks">${side.bots.map((b) => `<label><input type="checkbox" data-sbot="${b.id}" ${d.bot_ids.includes(b.id) ? "checked" : ""}>${esc(b.name)}</label>`).join("") || '<span class="note">No bots yet</span>'}</div>
+      </div>
+      <div class="note">${sec.backend === "keychain" ? "Stored in this Mac's Keychain." : "Stored in memory only (OPENBOT_SECRETS_BACKEND=memory): lost when the server restarts."} Never shown again.</div>
+      <div class="bar"><button class="btn primary sm" id="s-save">${d.isNew ? "Add" : "Save"}</button>
+        ${d.isNew ? "" : '<button class="btn danger sm" id="s-delete">Remove</button>'}
+        <span id="s-msg" style="font-size:12px;color:var(--muted2)"></span></div>
+    </div>`;
+  $("#secrets").innerHTML = `<div class="mpanel" role="dialog" aria-label="Secrets">
+    <div class="mhead"><span class="title">Secrets</span><button class="btn sm close" id="s-close">Close</button></div>
+    <div class="mbody"><div class="mlist"><div class="mhint">API keys and passwords. Each bot can use only the secrets you tick for it.</div>
+      <button class="btn sm" id="s-new" style="margin:0 6px 8px">+ Add secret</button>
+      ${sec.list.map((s) => `<button class="mfile ${s.id === sec.sel ? "on" : ""}" data-sid="${s.id}" title="${esc(s.domains.join(", "))}"><span class="mono">${esc(s.name)}</span><span class="sz">${s.value_set ? s.bot_ids.length + (s.bot_ids.length === 1 ? " bot" : " bots") : '<span style="color:var(--red)">no value</span>'}</span></button>`).join("")}
+    </div>${right}</div></div>`;
+  $("#s-close").onclick = closeSecrets;
+  $("#s-new").onclick = () => { newSecret(); renderSecrets(); $("#s-name").focus(); };
+  document.querySelectorAll("#secrets [data-sid]").forEach((b) => b.onclick = () => selectSecret(b.dataset.sid));
+  if (!d) return;
+  $("#s-name").oninput = (e) => { const p = e.target.selectionStart; e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "_"); e.target.setSelectionRange(p, p); d.name = e.target.value; };
+  $("#s-desc").oninput = (e) => { d.description = e.target.value; };
+  $("#s-user").oninput = (e) => { d.username = e.target.value; };
+  $("#s-domains").oninput = (e) => { d.domainsText = e.target.value; };
+  $("#s-value").oninput = (e) => { d.value = e.target.value; };
+  document.querySelectorAll("#secrets [data-sbot]").forEach((b) => b.onchange = () => {
+    d.bot_ids = b.checked ? [...new Set([...d.bot_ids, b.dataset.sbot])] : d.bot_ids.filter((x) => x !== b.dataset.sbot);
+  });
+  const msg = (t, err) => { const m = $("#s-msg"); if (m) { m.textContent = t; m.style.color = err ? "var(--red)" : "var(--muted2)"; } };
+  $("#s-save").onclick = async () => {
+    try {
+      const body = { name: d.name, description: d.description, username: d.username, bot_ids: d.bot_ids,
+        domains: d.domainsText.split(/[\s,]+/).filter(Boolean), ...(d.value ? { value: d.value } : {}) };
+      const s = d.isNew ? await api("/api/secrets", { method: "POST", body: JSON.stringify(body) })
+                        : await api(`/api/secrets/${sec.sel}`, { method: "PATCH", body: JSON.stringify(body) });
+      await loadSecrets(); selectSecret(s.id); msg("Saved");
+    } catch (e) { msg(e.message, true); }
+  };
+  if ($("#s-delete")) $("#s-delete").onclick = async () => {
+    if (!confirm(`Remove ${d.name}? It is deleted from the Keychain and bots can no longer use it.`)) return;
+    try { await api(`/api/secrets/${sec.sel}`, { method: "DELETE" }); await loadSecrets(); sec.sel = null; sec.draft = null;
+      if (sec.list.length) selectSecret(sec.list[0].id); else { newSecret(); renderSecrets(); } }
+    catch (e) { msg(e.message, true); }
+  };
+}
+$("#secrets").addEventListener("click", (e) => { if (e.target.id === "secrets") closeSecrets(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#secrets").hidden) closeSecrets(); });
+$("#secrets-row").onclick = () => openSecrets();
+
 // ---------- boot ----------
 (async () => {
   MODELS = await api("/api/models");
@@ -1120,6 +1206,7 @@ $("#connectors-row").onclick = () => openConnectors();
   setInterval(loadSidebar, 20000);
   await loadSidebar();
   let saved = null; try { saved = localStorage.getItem("openbot:view"); } catch {}
+  if (location.hash === "#main") { history.replaceState(null, "", "/"); saved = null; }
   if (saved) {
     const [k, id] = saved.split(":");
     if ((k === "bot" && side.bots.some((b) => b.id === id)) || (k === "group" && side.groups.some((g) => g.id === id))) return open(k, id);

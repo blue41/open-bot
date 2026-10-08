@@ -6,6 +6,7 @@ trap 'echo "run.sh: unexpected error on line $LINENO" >&2' ERR
 
 cd "$(dirname "$0")"
 PORT="${OPENBOT_PORT:-8765}"
+TLS_PORT="${OPENBOT_TLS_PORT:-8743}"
 # 127.0.0.1 = this Mac only (default). 0.0.0.0 = reachable from your Wi-Fi (the iPhone app); remote
 # clients then need the access token in data/access_token.
 HOST="${OPENBOT_HOST:-127.0.0.1}"
@@ -25,7 +26,7 @@ server_pid() {
   [[ -f "$PIDFILE" ]] && pid="$(cat "$PIDFILE")"
   if pid_alive "$pid"; then echo "$pid"; return; fi
   for p in $(lsof -ti "TCP:$PORT" -sTCP:LISTEN 2>/dev/null || true); do
-    if ps -o command= -p "$p" | grep -qE "openbot\.server|shadowbot\.server"; then echo "$p"; return; fi
+    if ps -o command= -p "$p" | grep -qE "openbot\.serve|shadowbot\.server"; then echo "$p"; return; fi
   done
 }
 
@@ -46,12 +47,13 @@ start() {
     return 1
   fi
   echo "--- $(date '+%Y-%m-%d %H:%M:%S') starting ---" >> "$LOG"
-  OPENBOT_HOST="$HOST" nohup .venv/bin/uvicorn openbot.server:app --host "$HOST" --port "$PORT" >> "$LOG" 2>&1 &
+  # HTTP on 127.0.0.1:$PORT; with a LAN host, also HTTPS on $HOST:$TLS_PORT (see openbot/serve.py).
+  OPENBOT_HOST="$HOST" OPENBOT_PORT="$PORT" OPENBOT_TLS_PORT="$TLS_PORT" nohup .venv/bin/python -m openbot.serve >> "$LOG" 2>&1 &
   echo $! > "$PIDFILE"
   for _ in $(seq 1 40); do
     if [[ -n "$(health)" ]]; then
       echo "Open Bot running (pid $(cat "$PIDFILE")) at $URL"
-      if [[ "$HOST" != "127.0.0.1" ]]; then echo "Reachable on your network (host $HOST). Remote apps need the access token."; fi
+      if [[ "$HOST" != "127.0.0.1" ]]; then echo "Reachable on your network over HTTPS at port $TLS_PORT (host $HOST). Remote apps need the access token."; fi
       echo "Logs: ./run.sh logs"
       return 0
     fi

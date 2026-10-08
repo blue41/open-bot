@@ -9,6 +9,7 @@ dependencies = [
     "uvicorn[standard]>=0.30",
     "croniter>=2.0",
     "mcp>=2.3,<3",
+    "cryptography>=42",  # LAN mode's self-signed HTTPS certificate (openbot/tls.py)
 ]
 
 [project.optional-dependencies]

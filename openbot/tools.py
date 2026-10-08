@@ -112,6 +112,36 @@ TOOLS: list[dict] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "list_secrets",
+        "description": (
+            "List the secrets (API keys, passwords, tokens) the user has let you use, by name, with "
+            "what each one is for. You never see the values; use them with run_with_secrets."
+        ),
+        "strict": True,
+        "input_schema": {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+    },
+    {
+        "name": "run_with_secrets",
+        "description": (
+            "Run a shell command (like bash, in your workspace) with some of your secrets set as "
+            "environment variables named after them, e.g. curl -H \"Authorization: Bearer $GITHUB_TOKEN\" ... "
+            "Refer to secrets only as $NAME; never ask for, print, or store their values. Any secret "
+            "value that shows up in output is replaced with [secret:NAME]. Requires the user's approval."
+        ),
+        "strict": True,
+        "eager_input_streaming": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "command": {"type": "string", "description": "The shell command. Refer to secrets as $NAME."},
+                "secrets": {"type": "array", "items": {"type": "string"},
+                            "description": "Names of the secrets to set for this command (from list_secrets)."},
+            },
+            "required": ["command", "secrets"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 _BASIC_WEB = {"web_search_20260209": "web_search_20250305", "web_fetch_20260209": "web_fetch_20250910"}
@@ -132,7 +162,7 @@ def tools_for(model: str) -> list[dict]:
 
 CLIENT_TOOL_NAMES = {
     "bash", "str_replace_based_edit_tool", "memory", "ask_user", "schedule_routine",
-    "list_bots", "message_bot", "notify_bot",
+    "list_bots", "message_bot", "notify_bot", "list_secrets", "run_with_secrets",
 }
 
 
@@ -167,13 +197,15 @@ def _confine(raw: str, root: Path, alias: str | None = None) -> Path:
 
 # ---- bash -----------------------------------------------------------------
 
-def run_bash(tool_input: dict, workspace: Path) -> str:
+def run_bash(tool_input: dict, workspace: Path, extra_env: dict[str, str] | None = None) -> str:
+    """extra_env: secrets for run_with_secrets. Plain bash never gets any (env/printenv auto-run)."""
     if tool_input.get("restart"):
         return "Shell session restarted."
     command = tool_input.get("command")
     if not isinstance(command, str) or not command.strip():
         raise ToolError("bash requires a non-empty 'command' string")
     env = {
+        **(extra_env or {}),
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
         "HOME": str(workspace),
         "LANG": os.environ.get("LANG", "en_US.UTF-8"),
@@ -191,7 +223,7 @@ def run_bash(tool_input: dict, workspace: Path) -> str:
         out += ("\n" if out else "") + proc.stderr
     if proc.returncode != 0:
         out += f"\n[exit code {proc.returncode}]"
-    return _truncate(out) if out else "(no output)"
+    return out or "(no output)"  # truncated by Agent._execute, after secrets are scrubbed
 
 
 # ---- text editor ------------------------------------------------------------
@@ -213,7 +245,7 @@ def _view(path: Path, view_range=None) -> str:
         start = max(1, int(view_range[0]))
         end = len(lines) if int(view_range[1]) == -1 else min(len(lines), int(view_range[1]))
     numbered = [f"{i:6d}\t{lines[i - 1]}" for i in range(start, end + 1)]
-    return _truncate("\n".join(numbered)) if numbered else "(empty file)"
+    return "\n".join(numbered) if numbered else "(empty file)"
 
 
 _ROOT_LOCKS: dict[str, threading.Lock] = {}
@@ -352,6 +384,15 @@ def validate_bot_message(tool_input: dict) -> dict:
     return {"bot": bot.strip(), "message": message.strip()}
 
 
+def validate_run_with_secrets(tool_input: dict) -> tuple[str, list[str]]:
+    command, names = tool_input.get("command"), tool_input.get("secrets")
+    if not isinstance(command, str) or not command.strip():
+        raise ToolError("command must be a non-empty string")
+    if not isinstance(names, list) or not names or not all(isinstance(n, str) and n.strip() for n in names):
+        raise ToolError("secrets must be a non-empty list of secret names (see list_secrets)")
+    return command, list(dict.fromkeys(n.strip() for n in names))
+
+
 def validate_ask_user(tool_input: dict) -> str:
     q = tool_input.get("question")
     if not isinstance(q, str) or not q.strip():
@@ -365,6 +406,10 @@ def describe_call(name: str, tool_input: dict) -> str:
         return tool_input.get("command", "(restart)")
     if name == "schedule_routine":
         return f"{tool_input.get('name')} - cron '{tool_input.get('cron')}'"
+    if name == "run_with_secrets":
+        names = tool_input.get("secrets")
+        names = ", ".join(map(str, names)) if isinstance(names, list) else "?"
+        return f"[{names}] {tool_input.get('command', '')}"
     if name in ("message_bot", "notify_bot"):
         return f"-> {tool_input.get('bot')}: {str(tool_input.get('message', ''))[:120]}"
     return json.dumps(tool_input, sort_keys=True)[:200]

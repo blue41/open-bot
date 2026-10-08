@@ -1,4 +1,6 @@
+import CryptoKit
 import Foundation
+import Security
 
 struct APIError: LocalizedError {
     let status: Int
@@ -6,12 +8,46 @@ struct APIError: LocalizedError {
     var errorDescription: String? { status == 401 ? "The server rejected the access token." : detail }
 }
 
+/// Certificate pinning for the server's self-signed HTTPS certificate (LAN mode). The first
+/// connection trusts and remembers the certificate's SHA-256 fingerprint (compare it with the
+/// Mac's Pair iPhone window); after that, any other certificate is refused.
+final class CertPinner: NSObject, URLSessionDelegate, @unchecked Sendable {
+    static let account = "server-cert-sha256"
+    private(set) var mismatch: String?   // the fingerprint the server presented, when it wasn't the pinned one
+
+    static var pinned: String? { Keychain.get(account) }
+    static func forget() { Keychain.set("", for: account) }
+
+    static func fingerprint(_ cert: SecCertificate) -> String {
+        let der = SecCertificateCopyData(cert) as Data
+        return SHA256.hash(data: der).map { String(format: "%02X", $0) }.joined(separator: ":")
+    }
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge) async
+        -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = challenge.protectionSpace.serverTrust,
+              let leaf = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first else {
+            return (.performDefaultHandling, nil)
+        }
+        let fp = Self.fingerprint(leaf)
+        if let pinned = Self.pinned {
+            guard pinned == fp else { mismatch = fp; return (.cancelAuthenticationChallenge, nil) }
+        } else {
+            Keychain.set(fp, for: Self.account)  // trust on first connect
+        }
+        return (.useCredential, URLCredential(trust: trust))
+    }
+}
+
 /// Talks to the Open Bot server. The access token (needed off this Mac) always travels in the
-/// Authorization header, never in a URL, including for the live event stream.
+/// Authorization header, never in a URL, including for the live event stream. Off this Mac the
+/// server is HTTPS only, so the token and anything typed (like a password) are encrypted.
 final class APIClient: @unchecked Sendable {
     let base: URL
     let token: String?
     private let session: URLSession
+    private let pinner = CertPinner()
 
     init(base: URL, token: String?) {
         self.base = base
@@ -19,7 +55,12 @@ final class APIClient: @unchecked Sendable {
         let cfg = URLSessionConfiguration.default
         cfg.timeoutIntervalForRequest = 60  // server sends an SSE keepalive every 20s
         cfg.waitsForConnectivity = false
-        session = URLSession(configuration: cfg)
+        session = URLSession(configuration: cfg, delegate: pinner, delegateQueue: nil)
+    }
+
+    private func pinError(_ error: Error) -> Error {
+        guard let fp = pinner.mismatch else { return error }
+        return APIError(status: 0, detail: "The server's certificate changed (now \(fp.prefix(23))…). If you reinstalled or moved the server, tap Forget certificate and connect again; otherwise something may be intercepting the connection.")
     }
 
     private func url(_ path: String, query: [String: String] = [:]) -> URL {
@@ -41,7 +82,9 @@ final class APIClient: @unchecked Sendable {
     }
 
     func call<T: Decodable>(_ method: String = "GET", _ path: String, body: [String: Any]? = nil, query: [String: String] = [:], as type: T.Type = T.self) async throws -> T {
-        let (data, resp) = try await session.data(for: request(method, path, body: body, query: query))
+        let data: Data, resp: URLResponse
+        do { (data, resp) = try await session.data(for: request(method, path, body: body, query: query)) }
+        catch { throw pinError(error) }
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             let detail = (try? JSONDecoder().decode(JSONValue.self, from: data))?["detail"]?.string

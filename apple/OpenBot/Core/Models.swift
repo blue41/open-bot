@@ -152,8 +152,26 @@ struct Pairing: Decodable {
     var port: Int
     var lanEnabled: Bool
     var urls: [String]
-    enum CodingKeys: String, CodingKey { case token, port, urls, lanEnabled = "lan_enabled" }
+    var certSha256: String?
+    enum CodingKeys: String, CodingKey { case token, port, urls, lanEnabled = "lan_enabled", certSha256 = "cert_sha256" }
 }
+
+/// A website login (domains set; the value is its password) or a key for commands. The value
+/// itself is never sent to the app; it can only be set.
+struct Secret: Decodable, Identifiable, Hashable {
+    var id: String
+    var name: String
+    var description: String
+    var username: String
+    var domains: [String]
+    var valueSet: Bool
+    var botIds: [String]
+    enum CodingKeys: String, CodingKey {
+        case id, name, description, username, domains, valueSet = "value_set", botIds = "bot_ids"
+    }
+}
+
+struct SecretList: Decodable { var backend: String; var secrets: [Secret] }
 
 struct MemoryFile: Decodable, Identifiable, Hashable {
     var path: String

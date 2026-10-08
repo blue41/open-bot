@@ -29,6 +29,7 @@ log = logging.getLogger("openbot.connectors")
 CONNECT_TIMEOUT = 30.0
 CALL_TIMEOUT = 120.0
 SECRET_PLACEHOLDER = "${SECRET}"
+BOT_DIR_PLACEHOLDER = "${BOT_DIR}"  # browser connectors: the bot's own folder (its browser profile)
 _NAME_OK = re.compile(r"[^A-Za-z0-9_-]")
 
 
@@ -52,6 +53,7 @@ class ConnectorTool:
     description: str
     input_schema: dict
     read_only: bool
+    per_bot: bool = False     # a browser connector: each bot has its own connection and profile
 
     def api_def(self) -> dict:
         schema = self.input_schema if isinstance(self.input_schema, dict) else {}
@@ -83,6 +85,22 @@ def resolve_secret(spec: dict) -> str:
     if out.returncode != 0:
         raise RuntimeError(f"secret command failed: {out.stderr.strip()[:200]}")
     return out.stdout.strip()
+
+
+def conn_key(spec: dict, bot_id: str | None) -> str:
+    """Browser connectors get one connection per bot (separate cookies and logins); others share one."""
+    return f"{spec['id']}:{bot_id or '-'}" if spec.get("browser") else spec["id"]
+
+
+def for_bot(spec: dict, bot_id: str | None) -> dict:
+    """The spec with ${BOT_DIR} filled in. Without a bot (the Test button) it is a scratch folder."""
+    if not spec.get("browser"):
+        return spec
+    from . import config
+    base = str(config.DATA_DIR / "bots" / bot_id) if bot_id else str(config.DATA_DIR / "connector-test")
+    sub = lambda v: str(v).replace(BOT_DIR_PLACEHOLDER, base)  # noqa: E731
+    return {**spec, "args": [sub(a) for a in spec.get("args") or []],
+            "env": {k: sub(v) for k, v in (spec.get("env") or {}).items()}}
 
 
 def _fill(values: dict, secret: str) -> dict:
@@ -124,22 +142,23 @@ class ConnectorManager:
     def _submit(self, coro, timeout: float):
         return asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout)
 
-    def ensure(self, spec: dict, timeout: float = CONNECT_TIMEOUT) -> list[ConnectorTool]:
+    def ensure(self, spec: dict, bot_id: str | None = None, timeout: float = CONNECT_TIMEOUT) -> list[ConnectorTool]:
         """Connect if needed and return the connector's tools. Raises on failure."""
+        key, spec = conn_key(spec, bot_id), for_bot(spec, bot_id)
         with self._lock:
-            conn = self._conns.get(spec["id"])
+            conn = self._conns.get(key)
             if conn and (conn.spec != spec or conn.error):  # settings changed or it died: reconnect
-                self._close_locked(spec["id"])
+                self._close_key_locked(key)
                 conn = None
             if conn is None:
                 conn = self._submit(self._start(spec), 5)
-                self._conns[spec["id"]] = conn
+                self._conns[key] = conn
         try:
             tools = asyncio.run_coroutine_threadsafe(self._await_ready(conn), self.loop).result(timeout)
         except Exception as e:
             with self._lock:
-                if self._conns.get(spec["id"]) is conn:
-                    self._close_locked(spec["id"])
+                if self._conns.get(key) is conn:
+                    self._close_key_locked(key)
             raise RuntimeError(f"Couldn't connect to {spec['name']}: {_short(e)}") from e
         with self._lock:
             for t in tools:
@@ -151,17 +170,27 @@ class ConnectorManager:
             self._close_locked(connector_id)
 
     def _close_locked(self, connector_id: str) -> None:
-        conn = self._conns.pop(connector_id, None)
+        """Close every connection of a connector (one per bot for a browser)."""
+        for key in [k for k in self._conns if k == connector_id or k.startswith(connector_id + ":")]:
+            self._close_key_locked(key)
+        self._by_wire = {k: v for k, v in self._by_wire.items() if v.connector_id != connector_id}
+
+    def _close_key_locked(self, key: str) -> None:
+        conn = self._conns.pop(key, None)
         if conn:
-            self._by_wire = {k: v for k, v in self._by_wire.items() if v.connector_id != connector_id}
             self.loop.call_soon_threadsafe(conn.queue.put_nowait, None)
 
+    def _conns_of(self, connector_id: str) -> list[_Conn]:
+        return [c for k, c in self._conns.items() if k == connector_id or k.startswith(connector_id + ":")]
+
     def status(self, connector_id: str) -> dict:
-        conn = self._conns.get(connector_id)
-        if not conn:
+        conns = self._conns_of(connector_id)
+        if not conns:
             return {"connected": False, "tools": 0, "error": None}
-        ok = conn.ready.done() and conn.error is None
-        return {"connected": ok, "tools": len(conn.tools) if ok else 0, "error": conn.error}
+        ok = [c for c in conns if c.ready.done() and c.error is None]
+        if ok:
+            return {"connected": True, "tools": len(ok[0].tools), "error": None}
+        return {"connected": False, "tools": 0, "error": next((c.error for c in conns if c.error), None)}
 
     def owns(self, wire: str) -> bool:
         return "__" in wire and wire in self._by_wire
@@ -169,15 +198,18 @@ class ConnectorManager:
     def tool(self, wire: str) -> ConnectorTool | None:
         return self._by_wire.get(wire)
 
-    def call(self, wire: str, args: dict, timeout: float = CALL_TIMEOUT) -> tuple[str, bool]:
+    def call(self, wire: str, args: dict, bot_id: str | None = None, timeout: float = CALL_TIMEOUT,
+             tool_name: str | None = None) -> tuple[str, bool]:
+        """Call a connector tool for a bot. tool_name calls another tool of the same connector
+        (the browser URL check before typing a saved login)."""
         t = self._by_wire.get(wire)
         if not t:
             return (f"Connector tool {wire!r} isn't available (the connector may have disconnected).", True)
-        conn = self._conns.get(t.connector_id)
+        conn = self._conns.get(f"{t.connector_id}:{bot_id or '-'}" if t.per_bot else t.connector_id)
         if not conn:
             return (f"{t.connector_name} is not connected.", True)
         try:
-            result = asyncio.run_coroutine_threadsafe(self._call(conn, t.name, args), self.loop).result(timeout)
+            result = asyncio.run_coroutine_threadsafe(self._call(conn, tool_name or t.name, args), self.loop).result(timeout)
         except TimeoutError:
             return (f"{t.connector_name} didn't answer within {int(timeout)}s.", True)
         except Exception as e:
@@ -228,7 +260,7 @@ class ConnectorManager:
                     tools.append(ConnectorTool(
                         wire=wire_name(spec["name"], t.name), connector_id=spec["id"], connector_name=spec["name"],
                         name=t.name, description=t.description or "", input_schema=t.input_schema or {},
-                        read_only=bool(ann and ann.read_only_hint)))
+                        read_only=bool(ann and ann.read_only_hint), per_bot=bool(spec.get("browser"))))
                 conn.tools = tools
                 conn.ready.set_result(tools)
                 while True:
@@ -281,6 +313,13 @@ PRESETS = [
      "secret_hint": "A GitHub personal access token, or use the command `gh auth token`.",
      "secret_command": "gh auth token",
      "note": "Runs GitHub's official MCP server on this Mac. Needs Docker."},
+    {"key": "browser", "label": "Web browser", "name": "Browser", "kind": "stdio", "browser": True,
+     "command": "npx", "args": ["-y", "@playwright/mcp@0.0.83", "--headless", "--browser", "chrome",
+                                "--user-data-dir", "${BOT_DIR}/browser", "--output-dir", "${BOT_DIR}/browser-output"],
+     "secret_hint": "",
+     "note": "A web browser bots drive themselves (Playwright). Each bot gets its own browser and "
+             "profile, so it stays signed in and never shares another bot's logins. Bots sign in with "
+             "the website logins in Secrets. Needs Node.js and Google Chrome."},
     {"key": "filesystem", "label": "Folder on this Mac", "name": "Files", "kind": "stdio",
      "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/Users/you/Documents/shared"],
      "secret_hint": "", "note": "Lets bots read and write one folder. Change the last argument to the folder. Needs Node.js."},

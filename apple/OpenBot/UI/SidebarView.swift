@@ -42,6 +42,7 @@ struct SidebarView: View {
                     Button("New group chat…") { showNewGroup = true }
                     Divider()
                     Button("Team memory…") { model.memoryRequest = MemoryRequest(id: "team") }
+                    Button("Logins & keys…") { model.secretsOpen = true }
                 } label: { Label("New", systemImage: "plus") }
             }
             #if os(iOS)

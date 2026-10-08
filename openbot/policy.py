@@ -2,7 +2,8 @@
 
 Allowlist, not blocklist: a bash command auto-runs only when it is a single read-only
 executable with no shell operators. Everything else pauses for approval unless the bot's
-autonomy is 'autonomous'. schedule_routine is always gated - it creates standing behavior.
+autonomy is 'autonomous'. schedule_routine is always gated - it creates standing behavior -
+and so is run_with_secrets, since the command decides where a secret goes.
 """
 
 import shlex
@@ -19,10 +20,19 @@ GIT_READ_ONLY = {"status", "log", "diff", "show", "branch", "remote", "rev-parse
 ALWAYS_GATED = {"schedule_routine": "Creates a recurring routine that will run on its own."}
 
 
+def secrets_reason(tool_input: dict) -> str:
+    """run_with_secrets is gated even on Auto: the command could send a secret anywhere."""
+    names = tool_input.get("secrets")
+    names = ", ".join(map(str, names)) if isinstance(names, list) and names else "secrets"
+    return f"Runs a command with {names}. Check where it sends them."
+
+
 def approval_reason(tool_name: str, tool_input: dict, autonomy: str = "supervised") -> str | None:
     """Return a human-readable reason this call needs approval, or None to auto-run."""
     if tool_name in ALWAYS_GATED:
         return ALWAYS_GATED[tool_name]
+    if tool_name == "run_with_secrets":
+        return secrets_reason(tool_input)
     if tool_name != "bash":
         return None  # editor and memory are confined to the bot's own directories
     if tool_input.get("restart"):
