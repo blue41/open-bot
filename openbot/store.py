@@ -107,6 +107,26 @@ CREATE TABLE IF NOT EXISTS routines (
     last_run TEXT,
     created_at TEXT NOT NULL
 );
+-- MCP connectors. secret is stored here (data/ is gitignored) and never returned by the API.
+CREATE TABLE IF NOT EXISTS connectors (
+    id TEXT PRIMARY KEY,
+    name TEXT UNIQUE NOT NULL,
+    kind TEXT NOT NULL,              -- 'stdio' | 'http'
+    url TEXT,
+    command TEXT,
+    args TEXT NOT NULL DEFAULT '[]',
+    env TEXT NOT NULL DEFAULT '{}',
+    headers TEXT NOT NULL DEFAULT '{}',
+    secret TEXT,
+    secret_command TEXT,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bot_connectors (
+    bot_id TEXT NOT NULL,
+    connector_id TEXT NOT NULL,
+    PRIMARY KEY (bot_id, connector_id)
+);
 """
 
 
@@ -458,6 +478,71 @@ class Store:
             self.conn.execute("DELETE FROM staged_results WHERE session_id=?", (session_id,))
             self.conn.commit()
         return rows
+
+    # ---- connectors ------------------------------------------------------------
+    _CONNECTOR_JSON = ("args", "env", "headers")
+
+    def _connector(self, row: dict | None) -> dict | None:
+        if row:
+            for k in self._CONNECTOR_JSON:
+                row[k] = json.loads(row[k] or ("[]" if k == "args" else "{}"))
+        return row
+
+    def create_connector(self, spec: dict) -> dict:
+        c = {"id": new_id("con"), "name": spec["name"], "kind": spec["kind"], "url": spec.get("url"),
+             "command": spec.get("command"), "args": spec.get("args") or [], "env": spec.get("env") or {},
+             "headers": spec.get("headers") or {}, "secret": spec.get("secret") or None,
+             "secret_command": spec.get("secret_command") or None, "enabled": 1, "created_at": now_iso()}
+        self._exec(
+            "INSERT INTO connectors (id, name, kind, url, command, args, env, headers, secret, secret_command, enabled, created_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (c["id"], c["name"], c["kind"], c["url"], c["command"], json.dumps(c["args"]), json.dumps(c["env"]),
+             json.dumps(c["headers"]), c["secret"], c["secret_command"], 1, c["created_at"]))
+        return self.get_connector(c["id"])
+
+    def get_connector(self, connector_id: str) -> dict | None:
+        return self._connector(self._row("SELECT * FROM connectors WHERE id=?", (connector_id,)))
+
+    def list_connectors(self) -> list[dict]:
+        return [self._connector(r) for r in self._rows("SELECT * FROM connectors ORDER BY created_at")]
+
+    def update_connector(self, connector_id: str, fields: dict) -> None:
+        allowed = {"name", "kind", "url", "command", "args", "env", "headers", "secret", "secret_command", "enabled"}
+        sets, vals = [], []
+        for k, v in fields.items():
+            if k in allowed:
+                sets.append(f"{k}=?")
+                vals.append(json.dumps(v) if k in self._CONNECTOR_JSON else v)
+        if sets:
+            self._exec(f"UPDATE connectors SET {', '.join(sets)} WHERE id=?", (*vals, connector_id))
+
+    def delete_connector(self, connector_id: str) -> None:
+        with self.lock:
+            self.conn.execute("DELETE FROM bot_connectors WHERE connector_id=?", (connector_id,))
+            self.conn.execute("DELETE FROM connectors WHERE id=?", (connector_id,))
+            self.conn.commit()
+
+    def bot_connectors(self, bot_id: str, enabled_only: bool = True) -> list[dict]:
+        sql = ("SELECT c.* FROM connectors c JOIN bot_connectors bc ON bc.connector_id = c.id WHERE bc.bot_id=?"
+               + (" AND c.enabled=1" if enabled_only else "") + " ORDER BY c.name")
+        return [self._connector(r) for r in self._rows(sql, (bot_id,))]
+
+    def connector_bot_ids(self, connector_id: str) -> list[str]:
+        return [r["bot_id"] for r in self._rows("SELECT bot_id FROM bot_connectors WHERE connector_id=?", (connector_id,))]
+
+    def set_bot_connectors(self, bot_id: str, connector_ids: list[str]) -> None:
+        with self.lock:
+            self.conn.execute("DELETE FROM bot_connectors WHERE bot_id=?", (bot_id,))
+            self.conn.executemany("INSERT INTO bot_connectors (bot_id, connector_id) VALUES (?,?)",
+                                  [(bot_id, c) for c in dict.fromkeys(connector_ids)])
+            self.conn.commit()
+
+    def set_connector_bots(self, connector_id: str, bot_ids: list[str]) -> None:
+        with self.lock:
+            self.conn.execute("DELETE FROM bot_connectors WHERE connector_id=?", (connector_id,))
+            self.conn.executemany("INSERT INTO bot_connectors (bot_id, connector_id) VALUES (?,?)",
+                                  [(b, connector_id) for b in dict.fromkeys(bot_ids)])
+            self.conn.commit()
 
     # ---- routines ----------------------------------------------------------
     def create_routine(self, bot_id: str, name: str, cron: str, prompt: str, next_run: str) -> dict:

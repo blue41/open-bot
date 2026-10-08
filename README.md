@@ -28,6 +28,9 @@ on the same Wi-Fi. Built on Claude.
 - **Memory you can see.** Each bot keeps private notes, and **team memory** is shared by every
   bot: tell one bot your preferences and the whole team knows. Read, edit or delete any note
   from the **Memory** panel.
+- **Connectors.** Give bots tools from other apps through MCP: GitHub (hosted or local in
+  Docker), a folder on your Mac, or any MCP server by command or URL. Tick which bots get each
+  one. Read-only tools run on their own; anything else asks you first unless the bot is on Auto.
 - **Routines.** Ask for recurring jobs ("every weekday at 9…") that run on a schedule.
 - **Clear replies.** Each answer folds its reasoning and tool steps ("✓ Ran 3 steps · memory,
   bash") behind a click, so the chat stays readable and nothing is hidden.
@@ -89,6 +92,10 @@ Open `apple/OpenBot.xcodeproj` in Xcode (16+), choose **My Mac** or an iPhone, a
 - **Approval gate.** Shell commands run without asking only if they are a single read-only
   program with no pipes or redirects (`ls`, `cat`, `git status`, …). Creating a routine always
   asks.
+- **Connectors are configured on this Mac only.** A connector runs a command or holds a token,
+  so adding, editing, testing or removing one is refused from the iPhone app or any remote
+  client, even with the access token. The apps can only choose which bots use a connector.
+  Secrets are stored in the local database and never returned by the API.
 - **Confined files.** Each bot's file and memory tools can't reach outside its own folder.
 - **Caveat.** If you put a reverse proxy or tunnel on the same Mac, every request looks local
   and skips the token check. Don't expose the server that way without adding your own auth.
@@ -123,6 +130,7 @@ openbot/            Python server
   policy.py         approval allowlist
   store.py          SQLite storage and migrations
   config.py         settings, credentials, model table
+  connectors.py     MCP connectors: one long-lived client per connector
   static/index.html web UI
 apple/              SwiftUI app for macOS + iOS (one Xcode project)
 design/             the UI design this is built from (Claude Design export)
@@ -154,12 +162,13 @@ run.sh              start / stop / restart / status / logs
 | GET · POST | `/api/pending` · `/api/pending/{id}` · `/api/pending/{id}/answer` | approvals and questions |
 | GET/POST · POST · PATCH · DELETE | `/api/routines` … | routines |
 | GET · PUT · DELETE | `/api/memory/{team or bot id}` · `.../file?path=` | read and edit memory |
+| GET · POST · PATCH · DELETE | `/api/connectors` · `/api/connectors/{id}` · `.../test` · `/api/connector-presets` | MCP connectors (changes: this Mac only) |
 | GET | `/api/pairing` | address + token for the iPhone app (this Mac only) |
 
 ## Development
 
 ```bash
-.venv/bin/pytest                    # 70 tests, no API calls (the model is faked)
+.venv/bin/pytest                    # 83 tests, no API calls (the model is faked)
 xcodebuild -project apple/OpenBot.xcodeproj -scheme OpenBot -destination 'platform=macOS' build
 xcodebuild -project apple/OpenBot.xcodeproj -scheme OpenBot -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 ```
