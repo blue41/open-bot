@@ -1,0 +1,19 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "openbot",
+      "runtimeExecutable": ".venv/bin/uvicorn",
+      "runtimeArgs": ["openbot.server:app", "--host", "127.0.0.1", "--port", "8765"],
+      "port": 8765
+    },
+    {
+      "name": "openbot-ui-check",
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["-u", "ANTHROPIC_API_KEY", "-u", "ANTHROPIC_AUTH_TOKEN", "OPENBOT_NO_DOTENV=1",
+                      "OPENBOT_DATA=/private/tmp/claude-502/-Users-ianlee1-dev-Shadow-bot/c59c480f-fcee-446f-9753-0fd644654165/scratchpad/uidata",
+                      ".venv/bin/uvicorn", "openbot.server:app", "--host", "127.0.0.1", "--port", "8766"],
+      "port": 8766
+    }
+  ]
+}

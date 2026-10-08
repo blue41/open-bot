@@ -1,0 +1,521 @@
+"""FastAPI server: REST + SSE for the web UI (and any future native client), plus the scheduler.
+
+The UI has no notion of sessions. It shows bots (one DM each) and group chats. Session-level
+events from the agent are fanned out to channels: 'bot:<id>' (a bot's DM plus its delegated and
+routine work), 'group:<id>' (every member's group transcript), and 'sidebar' (status changes).
+"""
+
+import asyncio
+import contextlib
+import hmac
+import json
+import logging
+import socket
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+
+from croniter import croniter
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from pydantic import BaseModel
+
+from . import config
+from .agent import Agent
+from .store import Store
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+log = logging.getLogger("openbot.server")
+
+STATIC = Path(__file__).parent / "static"
+
+if config.migrate_legacy_db():
+    log.info("moved %s to %s (app renamed to Open Bot)", config.LEGACY_DB_NAME, config.DB_PATH.name)
+store = Store(config.DB_PATH)
+subscribers: dict[str, set[asyncio.Queue]] = {}
+main_loop: asyncio.AbstractEventLoop | None = None
+_session_meta_cache: dict[str, tuple] = {}
+
+SIDEBAR_EVENTS = {"status", "pending", "pending_resolved", "group_message"}
+
+
+def _session_meta(session_id: str) -> tuple | None:
+    meta = _session_meta_cache.get(session_id)
+    if meta is None:
+        s = store.get_session(session_id)
+        if not s:
+            return None
+        bot = store.get_bot(s["bot_id"])
+        meta = (s["bot_id"], bot["name"] if bot else "", s["origin"], s["group_id"])
+        _session_meta_cache[session_id] = meta
+    return meta
+
+
+def publish(key: str, event: dict) -> None:
+    """Thread-safe fan-out from agent threads to SSE subscribers of every channel the event belongs to."""
+    if main_loop is None:
+        return
+    targets = [(key, event)]
+    if key.startswith("ses_"):
+        meta = _session_meta(key)
+        if meta:
+            bot_id, bot_name, origin, group_id = meta
+            tagged = {**event, "session_id": key, "bot_id": bot_id, "bot": bot_name, "origin": origin}
+            targets.append((f"group:{group_id}" if origin == "group" else f"bot:{bot_id}", tagged))
+    if event.get("type") in SIDEBAR_EVENTS:
+        targets.append(("sidebar", {"type": "sidebar"}))
+    for channel, ev in targets:
+        for q in list(subscribers.get(channel, ())):
+            main_loop.call_soon_threadsafe(q.put_nowait, ev)
+
+
+agent = Agent(store, publish)
+
+DEFAULT_ROLE = "Chief of staff: takes requests from the user, does general work, and delegates to specialist teammates when one fits better."
+
+
+DEFAULT_MAIN_NAME = "Chief"  # fresh installs only; rename it in the UI
+
+
+def ensure_main_bot() -> dict:
+    """Guarantee exactly one main bot, and bring every template-built prompt up to date.
+
+    Bots are identified by id, never by name, so renaming (including the main bot) is safe.
+    """
+    main = store.get_main_bot()
+    if not main:
+        bots = store.list_bots()
+        if bots:
+            store.set_main_bot(bots[0]["id"])
+        else:
+            bot = store.create_bot(DEFAULT_MAIN_NAME, "placeholder", role=DEFAULT_ROLE)
+            store.set_main_bot(bot["id"])
+        main = store.get_main_bot()
+    if not main.get("role"):
+        store.set_bot_role(main["id"], DEFAULT_ROLE)
+    for bot in store.list_bots():
+        agent.refresh_prompt(bot)  # no-op unless the template, name, or role changed
+    return store.get_main_bot()
+
+
+async def scheduler_loop() -> None:
+    while True:
+        try:
+            for routine in store.due_routines(datetime.now().isoformat(timespec="seconds")):
+                session = agent.fire_routine(routine)
+                log.info("routine %s fired -> session %s", routine["name"], session["id"])
+                asyncio.get_running_loop().run_in_executor(None, agent.run, session["id"])
+        except Exception:  # noqa: BLE001
+            log.exception("scheduler tick failed")
+        await asyncio.sleep(config.SCHEDULER_TICK_SECONDS)
+
+
+@contextlib.asynccontextmanager
+async def lifespan(app: FastAPI):
+    global main_loop
+    main_loop = asyncio.get_running_loop()
+    if (n := store.reset_stale_running()):
+        log.info("reset %d conversation(s) left 'running' by the previous process", n)
+    ensure_main_bot()
+    task = asyncio.create_task(scheduler_loop())
+    yield
+    task.cancel()
+
+
+app = FastAPI(title="Open Bot", lifespan=lifespan)
+
+
+class TokenGate:
+    """Requests from this Mac pass; anything else (the iPhone app on the LAN) must send
+    `Authorization: Bearer <access token>`. Plain ASGI so SSE streams aren't wrapped.
+    A reverse proxy/tunnel on this machine would make all traffic look like loopback."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            client = scope.get("client")
+            if not config.is_loopback(client[0] if client else None):
+                auth = dict(scope.get("headers") or []).get(b"authorization", b"").decode("latin-1")
+                token = auth[7:].strip() if auth[:7].lower() == "bearer " else ""
+                if not token or not hmac.compare_digest(token.encode(), config.access_token().encode()):
+                    await JSONResponse({"detail": "Missing or invalid access token"}, status_code=401)(scope, receive, send)
+                    return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(TokenGate)
+
+
+def _lan_addresses() -> list[str]:
+    """This Mac's LAN address(es), for pairing. The UDP connect sends no packets."""
+    addrs = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))  # TEST-NET-1: never routed, just picks the outbound interface
+            addrs.append(s.getsockname()[0])
+    except OSError:
+        pass
+    return [a for a in addrs if not a.startswith("127.")]
+
+
+# ---- schemas ------------------------------------------------------------------
+class BotIn(BaseModel):
+    name: str
+    role: str = ""
+    model: str | None = None          # None or "" = the default model
+    system_prompt: str | None = None  # full override; normally built from the template + role
+    autonomy: str = "supervised"
+
+
+class BotPatch(BaseModel):
+    name: str | None = None
+    role: str | None = None
+    model: str | None = None          # "" resets to the default model
+    autonomy: str | None = None
+    is_main: bool | None = None
+
+
+class MessageIn(BaseModel):
+    text: str
+
+
+class GroupIn(BaseModel):
+    name: str
+    bot_ids: list[str]
+
+
+class DecisionIn(BaseModel):
+    decision: str  # approve | deny
+
+
+class AnswerIn(BaseModel):
+    text: str
+
+
+class RoutineIn(BaseModel):
+    bot_id: str
+    name: str
+    cron: str
+    prompt: str
+
+
+class EnabledIn(BaseModel):
+    enabled: bool
+
+
+def _bot_or_404(bot_id: str) -> dict:
+    bot = store.get_bot(bot_id)
+    if not bot:
+        raise HTTPException(404, "No such bot")
+    return bot
+
+
+def _group_or_404(group_id: str) -> dict:
+    group = store.get_group(group_id)
+    if not group:
+        raise HTTPException(404, "No such group")
+    return group
+
+
+def _public_bot(bot: dict) -> dict:
+    out = {k: v for k, v in bot.items() if k != "system_prompt"}
+    out["effective_model"] = config.bot_model(bot)  # its own model, or the default
+    return out
+
+
+# ---- basics ---------------------------------------------------------------------
+@app.get("/")
+def index():
+    return FileResponse(STATIC / "index.html")
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": True, "model": config.MODEL, "default_model": config.MODEL,
+            "has_credentials": config.has_credentials(), "auth_mode": config.AUTH_MODE}
+
+
+@app.get("/api/pairing")
+def pairing(request: Request):
+    """What the iPhone app needs to connect. Only answers requests from this Mac."""
+    if not config.is_loopback(request.client.host if request.client else None):
+        raise HTTPException(403, "Pairing info is only available on this Mac")
+    port = request.url.port or config.PORT
+    lan = config.SERVER_HOST not in ("127.0.0.1", "localhost", "::1")
+    return {"token": config.access_token(), "port": port, "lan_enabled": lan,
+            "urls": [f"http://{a}:{port}" for a in _lan_addresses()]}
+
+
+@app.get("/api/models")
+def models():
+    """Models a bot can use. `default` is what bots without their own model run on."""
+    return {"default": config.MODEL,
+            "models": [{k: m[k] for k in ("id", "label", "note")} for m in config.MODELS]}
+
+
+@app.post("/api/preflight")
+async def preflight():
+    """One-shot auth check: makes a tiny real API call and reports whether it authenticated."""
+    return await asyncio.get_running_loop().run_in_executor(None, agent.preflight)
+
+
+@app.get("/api/sidebar")
+def sidebar():
+    """Everything the sidebar shows: bots (main first) and groups, with busy/needs-you badges."""
+    bot_pending, group_pending = Counter(), Counter()
+    for p in store.list_pending():
+        s = store.get_session(p["session_id"])
+        if s:
+            (group_pending if s["origin"] == "group" else bot_pending)[s["group_id"] or s["bot_id"]] += 1
+    bot_busy, group_busy = set(), set()
+    for s in store.busy_sessions():
+        if s["status"] == "running":
+            (group_busy if s["origin"] == "group" else bot_busy).add(s["group_id"] or s["bot_id"])
+    bots = []
+    for b in store.list_bots():
+        dm = store.get_dm(b["id"])
+        bots.append({**_public_bot(b), "pending": bot_pending[b["id"]], "busy": b["id"] in bot_busy,
+                     "routines": sum(1 for r in store.list_routines(b["id"]) if r["enabled"]),
+                     "last": (store.last_assistant_text(dm["id"]) if dm else "")[:160]})
+    groups = []
+    for g in store.list_groups():
+        members = store.group_members(g["id"])
+        last = store.last_group_entry(g["id"])
+        groups.append({**g, "members": [m["name"] for m in members],
+                       "last": (last["text"] if last["speaker"] == "system" else f"{last['speaker']}: {last['text']}")[:160]
+                               if last else "",
+                       "pending": group_pending[g["id"]], "busy": g["id"] in group_busy})
+    return {"bots": bots, "groups": groups}
+
+
+@app.get("/api/events")
+async def events(channel: str):
+    """SSE stream for one channel: 'bot:<id>', 'group:<id>', or 'sidebar'."""
+    q: asyncio.Queue = asyncio.Queue()
+    subscribers.setdefault(channel, set()).add(q)
+
+    async def gen():
+        try:
+            yield "event: hello\ndata: {}\n\n"
+            while True:
+                try:
+                    event = await asyncio.wait_for(q.get(), timeout=20)
+                    yield f"data: {json.dumps(event)}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+        finally:
+            subscribers.get(channel, set()).discard(q)
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ---- bots -----------------------------------------------------------------------
+@app.get("/api/bots")
+def list_bots():
+    return [_public_bot(b) for b in store.list_bots()]
+
+
+@app.post("/api/bots")
+def create_bot(body: BotIn):
+    if body.autonomy not in ("supervised", "autonomous"):
+        raise HTTPException(400, "autonomy must be 'supervised' or 'autonomous'")
+    try:
+        name = config.validate_bot_name(body.name)
+        model = config.validate_model(body.model)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if store.get_bot_by_name(name):
+        raise HTTPException(409, "A bot with that name exists")
+    bot = store.create_bot(name, "placeholder", body.autonomy, role=body.role.strip(), model=model)
+    if body.system_prompt:
+        store.set_bot_prompt(bot["id"], body.system_prompt, custom=True)
+    else:
+        agent.refresh_prompt(store.get_bot(bot["id"]))
+    publish("sidebar", {"type": "sidebar"})
+    return _public_bot(store.get_bot(bot["id"]))
+
+
+@app.patch("/api/bots/{bot_id}")
+def patch_bot(bot_id: str, body: BotPatch):
+    """Rename a bot (including the main one), change its role, model or autonomy, or make it main.
+
+    Switching model costs one prompt-cache miss. Earlier thinking blocks from the old model are
+    simply ignored by the new one (not an error), so the conversation carries on."""
+    _bot_or_404(bot_id)
+    if body.model is not None:
+        try:
+            store.set_bot_model(bot_id, config.validate_model(body.model))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+    if body.autonomy is not None:
+        if body.autonomy not in ("supervised", "autonomous"):
+            raise HTTPException(400, "autonomy must be 'supervised' or 'autonomous'")
+        store.set_bot_autonomy(bot_id, body.autonomy)
+    if body.name is not None or body.role is not None:
+        try:
+            agent.update_bot(bot_id, name=body.name, role=body.role)
+        except ValueError as e:
+            raise HTTPException(409 if "already exists" in str(e) else 400, str(e))
+        _session_meta_cache.clear()  # SSE events carry the bot's display name
+    if body.is_main:
+        store.set_main_bot(bot_id)
+    publish("sidebar", {"type": "sidebar"})
+    return _public_bot(store.get_bot(bot_id))
+
+
+@app.get("/api/bots/{bot_id}/dm")
+def get_dm(bot_id: str):
+    """A bot's page: its DM transcript, open approvals from any of its non-group work, its
+    activity (teammate requests, routine runs, older chats), and its routines."""
+    bot = _bot_or_404(bot_id)
+    dm = store.get_or_create_dm(bot_id)
+    pending = [p for sid in store.bot_session_ids(bot_id) for p in store.list_pending(sid)]
+    return {
+        "bot": _public_bot(bot),
+        "session": dm,
+        "messages": store.get_messages(dm["id"]),
+        "pending": sorted(pending, key=lambda p: p["created_at"]),
+        "activity": store.bot_activity(bot_id),
+        "routines": store.list_routines(bot_id),
+    }
+
+
+@app.post("/api/bots/{bot_id}/messages")
+async def send_dm(bot_id: str, body: MessageIn):
+    _bot_or_404(bot_id)
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(400, "Empty message")
+    dm = store.get_or_create_dm(bot_id)
+    if dm["status"] == "awaiting_user":
+        questions = [p for p in store.list_pending(dm["id"]) if p["kind"] == "question"]
+        if questions:  # replying while the bot asked something answers the question
+            asyncio.get_running_loop().run_in_executor(None, agent.resolve, questions[0]["id"], "answer", text)
+            return {"ok": True, "answered": questions[0]["id"]}
+    agent.deliver(dm["id"], text)  # queued until the bot is free; never refused
+    return {"ok": True}
+
+
+# ---- groups ---------------------------------------------------------------------
+@app.get("/api/groups")
+def list_groups():
+    return store.list_groups()
+
+
+@app.post("/api/groups")
+def create_group(body: GroupIn):
+    name = body.name.strip()
+    bot_ids = list(dict.fromkeys(body.bot_ids))
+    if not name:
+        raise HTTPException(400, "Name is required")
+    if len(bot_ids) < 2:
+        raise HTTPException(400, "Pick at least two bots")
+    for bid in bot_ids:
+        _bot_or_404(bid)
+    group = agent.create_group(name, bot_ids)
+    publish("sidebar", {"type": "sidebar"})
+    return group
+
+
+@app.get("/api/groups/{group_id}")
+def get_group(group_id: str):
+    group = _group_or_404(group_id)
+    members = store.group_members(group_id)
+    pending = [p for m in members for p in store.list_pending(m["session_id"])]
+    for p in pending:
+        p["bot"] = next(m["name"] for m in members if m["session_id"] == p["session_id"])
+    return {
+        "group": group,
+        "members": [{"id": m["id"], "name": m["name"], "role": m["role"], "status": m["status"],
+                     "model": config.bot_model(m), "lead": m["id"] == group["lead_bot_id"]} for m in members],
+        "log": store.get_group_log(group_id),
+        "pending": sorted(pending, key=lambda p: p["created_at"]),
+    }
+
+
+@app.post("/api/groups/{group_id}/messages")
+def send_group(group_id: str, body: MessageIn):
+    _group_or_404(group_id)
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(400, "Empty message")
+    return agent.post_to_group(group_id, text)
+
+
+# ---- internal threads (read-only; shown when an activity card is expanded) -----------
+@app.get("/api/sessions/{session_id}")
+def get_session(session_id: str):
+    session = store.get_session(session_id)
+    if not session:
+        raise HTTPException(404, "No such conversation")
+    return {"session": session, "messages": store.get_messages(session_id), "pending": store.list_pending(session_id)}
+
+
+# ---- approvals and questions ------------------------------------------------------
+@app.get("/api/pending")
+def list_all_pending():
+    return store.list_pending()
+
+
+@app.post("/api/pending/{pending_id}")
+async def decide(pending_id: str, body: DecisionIn):
+    if body.decision not in ("approve", "deny"):
+        raise HTTPException(400, "decision must be 'approve' or 'deny'")
+    item = store.get_pending(pending_id)
+    if not item or item["status"] != "pending":
+        raise HTTPException(404, "No such open approval")
+    if item["kind"] != "approval":
+        raise HTTPException(400, "This item is a question; answer it instead")
+    asyncio.get_running_loop().run_in_executor(None, agent.resolve, pending_id, body.decision, None)
+    return {"ok": True}
+
+
+@app.post("/api/pending/{pending_id}/answer")
+async def answer(pending_id: str, body: AnswerIn):
+    item = store.get_pending(pending_id)
+    if not item or item["status"] != "pending" or item["kind"] != "question":
+        raise HTTPException(404, "No such open question")
+    asyncio.get_running_loop().run_in_executor(None, agent.resolve, pending_id, "answer", body.text)
+    return {"ok": True}
+
+
+# ---- routines ---------------------------------------------------------------------
+@app.get("/api/routines")
+def list_routines(bot_id: str | None = None):
+    return store.list_routines(bot_id)
+
+
+@app.post("/api/routines")
+def create_routine(body: RoutineIn):
+    _bot_or_404(body.bot_id)
+    if not croniter.is_valid(body.cron):
+        raise HTTPException(400, "Invalid cron expression")
+    next_run = croniter(body.cron, datetime.now()).get_next(datetime).isoformat(timespec="seconds")
+    return store.create_routine(body.bot_id, body.name, body.cron, body.prompt, next_run)
+
+
+@app.post("/api/routines/{routine_id}/run")
+async def run_routine_now(routine_id: str):
+    routine = store.get_routine(routine_id)
+    if not routine:
+        raise HTTPException(404, "No such routine")
+    session = agent.fire_routine(routine)
+    asyncio.get_running_loop().run_in_executor(None, agent.run, session["id"])
+    return session
+
+
+@app.patch("/api/routines/{routine_id}")
+def set_routine_enabled(routine_id: str, body: EnabledIn):
+    if not store.get_routine(routine_id):
+        raise HTTPException(404, "No such routine")
+    store.set_routine_enabled(routine_id, body.enabled)
+    return store.get_routine(routine_id)
+
+
+@app.delete("/api/routines/{routine_id}")
+def delete_routine(routine_id: str):
+    store.delete_routine(routine_id)
+    return {"ok": True}

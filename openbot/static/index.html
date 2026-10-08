@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Bot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.0/marked.min.js"></script>
+<style>
+  /* Design: "Shadow Redesign" 2a (inline replies) + the main-bot card from 2b. */
+  :root {
+    --bg: #151413; --side: #111110; --s1: #181716; --s2: #1a1918; --s3: #1c1b19; --s4: #201f1c; --s5: #24221f;
+    --line: rgba(255,255,255,.06); --line2: rgba(255,255,255,.08); --line3: rgba(255,255,255,.1);
+    --text: #ecebe8; --text2: #d9d7d3; --muted: #a19d97; --muted2: #8e8a84; --dim: #75716b; --dim2: #5d5a55;
+    --green: oklch(0.8 0.13 155); --amber: oklch(0.82 0.12 75); --amber-line: oklch(0.45 0.08 75);
+    --red: oklch(0.74 0.14 28);
+    --sans: 'Hanken Grotesk', system-ui, -apple-system, sans-serif;
+    --mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); display: grid; grid-template-columns: 268px minmax(0, 1fr); overflow: hidden; }
+  a { color: var(--amber); }
+  button, input, textarea, select { font: inherit; color: var(--text); }
+  button { cursor: pointer; }
+  .mono { font-family: var(--mono); }
+  .label { font: 500 10.5px var(--mono); letter-spacing: .08em; color: var(--dim); text-transform: uppercase; }
+  .tile { flex: none; display: grid; place-items: center; font-family: var(--mono); font-weight: 500; }
+  .dot { width: 6px; height: 6px; flex: none; border-radius: 50%; }
+  .pulse { animation: pulse 1.3s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+
+  /* ---------- sidebar ---------- */
+  aside { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 18px 18px 14px; }
+  .brand b { font-weight: 700; font-size: 15px; letter-spacing: -.01em; }
+  .nav { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 2px; padding: 0 8px 12px; }
+  .sechead { display: flex; align-items: center; padding: 16px 10px 6px; }
+  .sechead .plus { margin-left: auto; width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; font-size: 14px; color: var(--muted); background: none; border: 0; padding: 0; }
+  .sechead .plus:hover { background: var(--s5); }
+  .maincard { margin: 0 4px; padding: 14px; border-radius: 12px; border: 1px solid var(--line2); display: flex; flex-direction: column; gap: 10px; cursor: pointer; }
+  .maincard:hover, .row:hover { background: var(--s3); }
+  .maincard.active, .row.active { background: var(--s4); border-color: var(--line2); }
+  .maincard .top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .maincard .nm { font-size: 14.5px; font-weight: 600; }
+  .maincard .sub, .row .sub { font-size: 11.5px; color: var(--muted2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .maincard .last { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text2); min-width: 0; }
+  .maincard .last span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; border: 1px solid transparent; cursor: pointer; }
+  .row .info { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+  .row .nm { font-size: 13.5px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .st { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .tag { font: 500 9.5px var(--mono); padding: 1px 5px; border-radius: 4px; background: var(--s5); color: var(--muted); white-space: nowrap; }
+  .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--amber); color: #1a1205; font: 600 10.5px var(--mono); display: grid; place-items: center; flex: none; }
+  .mosaic { width: 28px; height: 28px; flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; align-content: center; }
+  .mosaic .tile { border-radius: 3px; font-size: 6.5px; min-height: 13px; }
+  .hint { font-size: 12px; color: var(--dim); padding: 2px 10px 6px; }
+  .form { display: none; flex-direction: column; gap: 6px; margin: 0 4px 8px; padding: 10px; border: 1px solid var(--line2); border-radius: 10px; background: var(--s2); }
+  .form.open { display: flex; }
+  .field { background: var(--bg); border: 1px solid var(--line3); border-radius: 8px; padding: 7px 10px; outline: none; }
+  .field:focus { border-color: rgba(255,255,255,.22); }
+  textarea.field { resize: vertical; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line2); background: none; color: var(--muted); }
+  .chip:hover { color: var(--text); border-color: var(--line3); }
+  .checks label { display: flex; gap: 8px; align-items: center; font-size: 13px; padding: 2px 0; cursor: pointer; }
+  .foot { padding: 12px 16px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; font: 400 11.5px var(--mono); color: var(--muted2); }
+  .foot button { margin-left: auto; background: none; border: 0; padding: 0; font: inherit; color: var(--dim2); }
+  .foot button:hover { color: var(--text2); }
+
+  /* ---------- buttons ---------- */
+  .btn { border: 1px solid var(--line3); background: none; border-radius: 7px; padding: 5px 11px; font-size: 12.5px; color: var(--text2); }
+  .btn:hover:not(:disabled) { background: var(--s3); }
+  .btn.primary { background: var(--text); color: #141312; border-color: var(--text); font-weight: 600; }
+  .btn.primary:hover:not(:disabled) { background: #fff; }
+  .btn.danger { color: var(--red); border-color: color-mix(in oklch, var(--red) 50%, transparent); }
+  .btn.sm { padding: 3px 8px; font-size: 12px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .iconbtn { background: none; border: 0; padding: 2px 6px; border-radius: 5px; color: var(--dim); font-size: 13px; }
+  .iconbtn:hover { color: var(--text); background: var(--s3); }
+
+  /* ---------- main ---------- */
+  main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  header { display: flex; align-items: center; gap: 14px; padding: 16px 28px; border-bottom: 1px solid var(--line); min-height: 71px; }
+  header .who { display: flex; flex-direction: column; gap: 3px; min-width: 0; margin-left: 4px; flex: 1; }
+  header .nm { font-size: 17px; font-weight: 600; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
+  header .role { font-size: 12.5px; color: var(--muted2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 560px; }
+  .hright { margin-left: auto; display: flex; align-items: center; gap: 10px; flex: none; }
+  .seg { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--s3); border: 1px solid var(--line); }
+  .seg button { padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 500; border: 0; background: none; color: var(--muted); }
+  .seg button.on { background: var(--text); color: #141312; }
+  .stack { display: flex; }
+  .stack .tile { margin-right: -6px; border: 2px solid var(--bg); cursor: pointer; }
+  .status { font: 400 10.5px var(--mono); color: var(--dim); display: flex; align-items: center; gap: 6px; }
+  #banner { display: none; padding: 10px 28px; background: oklch(0.27 0.06 28); color: oklch(0.9 0.04 28); font-size: 13px; }
+  #routines { display: none; padding: 8px 28px; border-bottom: 1px solid var(--line); gap: 8px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--muted); }
+  .routine { display: flex; gap: 6px; align-items: center; border: 1px solid var(--line2); border-radius: 8px; padding: 3px 4px 3px 9px; }
+  .routine code { font: 400 11px var(--mono); color: var(--dim); }
+
+  /* ---------- transcript ---------- */
+  #scroll { flex: 1; overflow: auto; padding: 26px 0 20px; }
+  #transcript { max-width: 680px; margin: 0 auto; padding: 0 28px; display: flex; flex-direction: column; gap: 24px; }
+  .me { display: flex; flex-direction: column; gap: 6px; padding-left: 18%; }
+  .me .lbl { align-self: flex-end; font: 400 10.5px var(--mono); color: var(--dim2); }
+  .me .bub { align-self: flex-end; font-size: 15px; line-height: 1.5; color: var(--text); padding: 10px 14px; border-radius: 10px; background: var(--s5); border: 1px solid rgba(255,255,255,.05); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .me.queued { opacity: .55; }
+  .reply { display: flex; flex-direction: column; gap: 10px; }
+  .rhead { display: flex; align-items: center; gap: 8px; }
+  .rname { font-size: 13px; font-weight: 600; }
+  .rtime { font: 400 10.5px var(--mono); color: var(--dim2); }
+  .rnote { font-size: 12px; color: var(--dim); }
+  .ttoggle { align-self: flex-start; font-size: 12px; color: var(--muted2); cursor: pointer; user-select: none; }
+  .ttoggle:hover { color: var(--text); }
+  .think { display: flex; flex-direction: column; gap: 6px; }
+  .ttext { margin: 0; padding-left: 14px; border-left: 1px solid var(--line3); font-size: 13.5px; line-height: 1.55; color: var(--muted2); white-space: pre-wrap; }
+  .steps { border-radius: 9px; border: 1px solid rgba(255,255,255,.07); background: var(--s1); overflow: hidden; }
+  .shead { display: flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: pointer; font-size: 12.5px; color: var(--muted); user-select: none; }
+  .shead:hover { background: #1e1d1b; }
+  .shead .det { margin-left: auto; font: 400 10.5px var(--mono); color: var(--dim2); }
+  .srows { border-top: 1px solid var(--line); padding: 6px 0; }
+  .srow { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; gap: 10px; padding: 5px 12px; font: 400 12px var(--mono); align-items: baseline; }
+  .srow .t { color: oklch(0.82 0.11 75); }
+  .srow .a { color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .srow .r { color: var(--dim); max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .srow .r.err { color: var(--red); }
+  .pill { align-self: flex-start; font-size: 12px; color: var(--muted); padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line2); }
+  .rtext { font-size: 15.5px; line-height: 1.62; color: var(--text2); overflow-wrap: anywhere; }
+  .md :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 10px; }
+  .md > :last-child { margin-bottom: 0; }
+  .md strong { color: var(--text); }
+  .md code { font: 13px var(--mono); background: var(--s3); padding: 1px 5px; border-radius: 4px; }
+  .md pre { background: var(--s1); border: 1px solid var(--line2); border-radius: 8px; padding: 10px 12px; overflow-x: auto; }
+  .md pre code { background: none; padding: 0; }
+  .mention { color: var(--amber); font-weight: 600; }
+  .peer { display: flex; flex-direction: column; gap: 8px; }
+  .peer .bub { font-size: 14.5px; line-height: 1.55; color: var(--text2); padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line2); background: var(--s2); }
+  .divider { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted2); }
+  .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: rgba(255,255,255,.07); }
+  .divider button { background: none; border: 0; padding: 0; font: inherit; color: inherit; display: flex; align-items: center; gap: 7px; }
+  .divider button:hover { color: var(--text); }
+  .earlier { display: flex; flex-direction: column; gap: 6px; }
+  .earlier .items { display: flex; flex-wrap: wrap; gap: 6px; }
+  .eitem { display: flex; gap: 8px; align-items: baseline; padding: 6px 10px; border-radius: 7px; border: 1px solid rgba(255,255,255,.07); font-size: 12.5px; color: var(--muted); background: none; }
+  .eitem:hover, .eitem.on { background: var(--s3); color: var(--text2); }
+  .eitem .d { font: 400 10.5px var(--mono); color: var(--dim2); }
+  .nested { border-left: 1px solid var(--line3); padding: 4px 0 4px 16px; display: flex; flex-direction: column; gap: 18px; }
+  .card { border: 1px solid var(--amber-line); border-radius: 10px; padding: 12px 14px; background: oklch(0.21 0.02 75); display: flex; flex-direction: column; gap: 8px; }
+  .card .why { font-size: 12px; color: oklch(0.85 0.1 75); }
+  .card pre { margin: 0; font: 12.5px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text2); }
+  .card .acts { display: flex; gap: 8px; }
+  .sys { font-size: 12px; color: var(--dim); text-align: center; }
+  .sys.err { color: var(--red); }
+  .empty { margin: 12vh auto 0; text-align: center; color: var(--muted2); max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13.5px; }
+  .empty b { color: var(--text); font-size: 15px; }
+  .typing { color: var(--green); font-size: 11.5px; }
+  .live .ltools { display: flex; flex-direction: column; gap: 2px; font: 400 12px var(--mono); color: var(--muted2); }
+  .meta { max-width: 680px; margin: 0 auto; padding: 0 28px; font: 400 10.5px var(--mono); color: var(--dim2); min-height: 18px; }
+
+  /* ---------- composer ---------- */
+  .composer { padding: 0 28px 22px; }
+  .cbox { max-width: 680px; margin: 0 auto; border: 1px solid var(--line3); border-radius: 12px; background: var(--s2); padding: 12px 12px 10px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .cbox:focus-within { border-color: rgba(255,255,255,.18); }
+  #input { border: 0; background: none; outline: none; resize: none; font-size: 14.5px; min-height: 24px; max-height: 200px; padding: 0; }
+  #input::placeholder { color: var(--dim); }
+  .crow { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted2); }
+  .cchip { padding: 3px 8px; border-radius: 5px; background: var(--s5); border: 0; color: var(--muted2); font-size: 12px; }
+  select.cchip { appearance: none; padding-right: 18px; background: var(--s5) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%238e8a84'/%3E%3C/svg%3E") no-repeat right 6px center; }
+  button.cchip:hover, select.cchip:hover { color: var(--text2); }
+  .crow .kbd { margin-left: auto; font: 500 10.5px var(--mono); }
+  #send { padding: 6px 12px; border-radius: 7px; background: var(--text); color: #141312; font-size: 12.5px; font-weight: 600; border: 0; }
+  #send:hover { background: #fff; }
+
+  @media (max-width: 760px) {
+    body { grid-template-columns: 210px minmax(0, 1fr); }
+    header { flex-wrap: wrap; padding: 14px 16px; }
+    .hright { margin-left: 0; width: 100%; }
+    #transcript, .meta { padding: 0 16px; }
+    .composer { padding: 0 16px 16px; }
+  }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><span class="dot" id="dot" style="width:8px;height:8px"></span><b>Open Bot</b></div>
+  <div class="nav">
+    <div id="nav-main"></div>
+    <div class="sechead label"><span>Specialists</span><button class="plus" id="new-bot" title="New bot">+</button></div>
+    <div class="form" id="bot-form">
+      <input class="field" id="bot-name" placeholder="Name, e.g. Scout" maxlength="40">
+      <textarea class="field" id="bot-role" rows="3" placeholder="Role, e.g. Researches companies and returns cited summaries."></textarea>
+      <select class="field" id="bot-model" title="Which Claude model this bot runs on"></select>
+      <div class="chips" id="presets"></div>
+      <div style="display:flex; gap:6px;"><button class="btn primary sm" id="bot-create">Create</button><button class="btn sm" id="bot-cancel">Cancel</button></div>
+    </div>
+    <div id="nav-bots"></div>
+    <div class="sechead label"><span>Groups</span><button class="plus" id="new-group" title="New group chat">+</button></div>
+    <div class="form" id="group-form">
+      <input class="field" id="group-name" placeholder="Group name, e.g. Launch crew">
+      <div class="checks" id="group-bots"></div>
+      <div style="display:flex; gap:6px;"><button class="btn primary sm" id="group-create">Create</button><button class="btn sm" id="group-cancel">Cancel</button></div>
+    </div>
+    <div id="nav-groups"></div>
+  </div>
+  <div class="foot"><span class="dot" id="fdot"></span><span id="fmodel"></span><button id="preflight" title="Make a tiny real API call to check your credentials">check auth</button></div>
+</aside>
+<main>
+  <header id="header"></header>
+  <div id="banner"></div>
+  <div id="routines"></div>
+  <div id="scroll"><div id="transcript"></div></div>
+  <div class="meta" id="meta"></div>
+  <div class="composer">
+    <div class="cbox">
+      <textarea id="input" rows="1" placeholder="Message…"></textarea>
+      <div class="crow" id="crow"></div>
+    </div>
+  </div>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const api = async (path, opts = {}) => {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  if (!r.ok) { let d = {}; try { d = await r.json(); } catch {} throw new Error(d.detail || r.statusText); }
+  return r.json();
+};
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const GREEN = "var(--green)", AMBER = "var(--amber)", GREY = "var(--dim)";
+
+// ---------- identity: square monogram tiles ----------
+const HUES = [250, 75, 25, 195, 140, 300, 340, 110];
+function hueOf(name) { let h = 0; for (const c of name || "") h = (h * 31 + c.charCodeAt(0)) >>> 0; return HUES[h % HUES.length]; }
+function mono(name) {
+  const w = String(name || "?").trim().split(/\s+/).filter(Boolean);
+  return (w.length >= 2 ? w[0][0] + w[1][0] : (w[0] || "?").slice(0, 2)).toUpperCase();
+}
+function tile(name, size = 28, radius = 7, font = 10.5, extra = "") {
+  const h = hueOf(name);
+  return `<div class="tile" title="${esc(name)}" style="width:${size}px;height:${size}px;border-radius:${radius}px;font-size:${font}px;background:oklch(0.32 0.045 ${h});color:oklch(0.87 0.08 ${h});${extra}">${esc(mono(name))}</div>`;
+}
+function fmtTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso), now = new Date();
+  return d.toDateString() === now.toDateString()
+    ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+    : d.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+// ---------- state ----------
+let side = { bots: [], groups: [] };
+let MODELS = { default: "", models: [] };
+let health = {};
+let view = null;      // bot: {kind,id,bot,dm,status,messages,activity,pending,routines} | group: {kind,id,group,members,log,pending}
+let es = null;
+const ui = { open: {}, act: {}, queued: [], notices: [] };  // toggles, expanded threads (id -> messages), queued texts, notices
+let live = {};        // streaming state by key: {name, text, thought, tools: []}
+const STATUS_TEXT = { idle: "Idle", running: "Working", awaiting_approval: "Needs approval", awaiting_user: "Has a question", error: "Error" };
+const AUTONOMY = [["supervised", "Ask first", "Shell commands that aren't read-only wait for your approval"], ["autonomous", "Auto", "Runs shell commands without asking (routines still need approval)"]];
+const PRESETS = [
+  ["Scout", "Researcher: searches the web and reads sources, then returns concise findings with links."],
+  ["Inbox", "Inbox triage: sorts incoming requests, drafts replies, and flags anything that needs the user."],
+  ["Builder", "Engineer: writes and runs code and scripts in its workspace and reports results with file paths."],
+  ["Ops", "Operations: keeps checklists, tracks follow-ups, and runs recurring routines."],
+];
+const modelLabel = (id) => (MODELS.models.find((m) => m.id === id) || {}).label || id || "";
+function modelOptions(selected) {
+  return `<option value="">Default (${esc(modelLabel(MODELS.default))})</option>` +
+    MODELS.models.map((m) => `<option value="${m.id}" title="${esc(m.note)}" ${m.id === selected ? "selected" : ""}>${esc(m.label)}</option>`).join("");
+}
+function md(text) {
+  let html = marked.parse(text || "");
+  if (view && view.kind === "group") {
+    for (const n of [...view.members.map((m) => m.name), "everyone", "all"]) {
+      html = html.replace(new RegExp("@" + escRe(n) + "\\b", "gi"), (m) => `<span class="mention">${m}</span>`);
+    }
+  }
+  return html;
+}
+function botStatus(b) {
+  if (b.pending) return ["Waiting on you", AMBER, false];
+  if (b.busy) return ["Working", GREEN, true];
+  if (b.routines) return [`${b.routines} routine${b.routines > 1 ? "s" : ""}`, GREEN, false];
+  return ["Idle", GREY, false];
+}
+
+// ---------- sidebar ----------
+let sideTimer = null;
+const refreshSidebar = () => { clearTimeout(sideTimer); sideTimer = setTimeout(loadSidebar, 250); };
+async function loadSidebar() {
+  side = await api("/api/sidebar");
+  const act = (k, id) => view && view.kind === k && view.id === id ? "active" : "";
+  const main = side.bots.find((b) => b.is_main);
+  if (main) {
+    const [st, color, busy] = botStatus(main);
+    $("#nav-main").innerHTML = `
+      <div class="maincard ${act("bot", main.id)}" data-kind="bot" data-id="${main.id}">
+        <div class="top">${tile(main.name, 34, 8, 12)}
+          <div style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1">
+            <span class="nm">${esc(main.name)}</span><span class="sub">Main · routes to specialists${main.model ? " · " + esc(modelLabel(main.model)) : ""}</span>
+          </div>${main.pending ? `<span class="count" title="Needs you">${main.pending}</span>` : ""}
+        </div>
+        <div class="last"><span class="dot ${busy ? "pulse" : ""}" style="background:${color}"></span><span>${esc(main.last || st)}</span></div>
+      </div>`;
+  } else $("#nav-main").innerHTML = "";
+  const rest = side.bots.filter((b) => !b.is_main);
+  $("#nav-bots").innerHTML = rest.map((b) => {
+    const [st, color, busy] = botStatus(b);
+    return `<div class="row ${act("bot", b.id)}" data-kind="bot" data-id="${b.id}">${tile(b.name)}
+      <div class="info"><div style="display:flex;align-items:center;gap:6px;min-width:0"><span class="nm">${esc(b.name)}</span>${b.model ? `<span class="tag">${esc(modelLabel(b.model))}</span>` : ""}${b.autonomy === "autonomous" ? '<span class="tag">auto</span>' : ""}</div>
+        <div class="st"><span class="dot ${busy ? "pulse" : ""}" style="background:${color}"></span><span class="sub">${esc(st)}</span></div></div>
+      ${b.pending ? `<span class="count" title="Needs you">${b.pending}</span>` : ""}</div>`;
+  }).join("") || `<div class="hint">No specialists yet. Add one with +.</div>`;
+  $("#nav-groups").innerHTML = side.groups.map((g) => `
+    <div class="row ${act("group", g.id)}" data-kind="group" data-id="${g.id}">
+      <div class="mosaic">${g.members.slice(0, 4).map((n) => tile(n, 13, 3, 6.5, "width:auto;height:auto")).join("")}</div>
+      <div class="info"><span class="nm">${esc(g.name)}</span><span class="sub">${esc(g.last || g.members.join(", "))}</span></div>
+      ${g.pending ? `<span class="count">${g.pending}</span>` : g.busy ? `<span class="dot pulse" style="background:${GREEN}"></span>` : ""}
+    </div>`).join("") || `<div class="hint">No group chats yet.</div>`;
+  document.querySelectorAll("[data-kind][data-id]").forEach((n) => n.onclick = () => open(n.dataset.kind, n.dataset.id));
+}
+
+// ---------- open a bot or group ----------
+async function open(kind, id) {
+  if (es) { es.close(); es = null; }
+  live = {}; ui.queued = []; ui.act = {}; ui.notices = [];
+  view = { kind, id };
+  try { localStorage.setItem("openbot:view", `${kind}:${id}`); } catch {}
+  $("#meta").textContent = "";
+  es = new EventSource(`/api/events?channel=${encodeURIComponent(`${kind}:${id}`)}`);
+  es.onmessage = (e) => onEvent(JSON.parse(e.data));
+  if (kind === "bot") await loadBot(); else await loadGroup();
+  render(true);
+  loadSidebar();
+  $("#input").focus();
+}
+async function loadBot() {
+  const d = await api(`/api/bots/${view.id}/dm`);
+  Object.assign(view, { bot: d.bot, dm: d.session.id, status: d.session.status, messages: d.messages,
+                        activity: d.activity, pending: d.pending, routines: d.routines });
+}
+async function loadGroup() {
+  const d = await api(`/api/groups/${view.id}`);
+  Object.assign(view, { group: d.group, members: d.members, log: d.log, pending: d.pending });
+}
+
+// ---------- transcript model: group an agent turn into one reply ----------
+function stepFor(b) {
+  const i = b.input || {};
+  const map = {
+    bash: ["bash", i.command || "restart"],
+    str_replace_based_edit_tool: ["files", `${i.command || ""} ${i.path || ""}`],
+    memory: ["memory", `${i.command || ""} ${i.path || ""}`],
+    web_search: ["web", i.query || ""],
+    web_fetch: ["fetch", i.url || ""],
+    message_bot: ["ask", `${i.bot}: ${i.message || ""}`],
+    notify_bot: ["notify", `${i.bot}: ${i.message || ""}`],
+    list_bots: ["team", "list teammates"],
+    schedule_routine: ["routine", `${i.name || ""} · ${i.cron || ""}`],
+    ask_user: ["ask you", i.question || ""],
+  };
+  const [tool, arg] = map[b.name] || [b.name, JSON.stringify(i)];
+  return { id: b.id, tool, arg, res: null, err: false, full: "" };
+}
+function resultSummary(raw, err) {
+  if (err) return /declined/i.test(raw) ? "declined" : "error";
+  const exit = raw.match(/\[exit code (\d+)\]/);
+  if (exit) return `exit ${exit[1]}`;
+  const first = (raw || "").trim().split("\n").find((l) => l.trim()) || "ok";
+  return first.length > 36 ? first.slice(0, 36) + "…" : first;
+}
+function buildItems(messages) {
+  const items = []; let reply = null; const byId = {};
+  for (const m of messages) {
+    if (m.role === "user") {
+      if (typeof m.content === "string") {
+        const c = m.content; let mm;
+        if ((mm = c.match(/^\[Message from your teammate bot '([^']+)'\]: ([\s\S]*)$/))) {
+          items.push({ kind: "peer", from: mm[1], text: mm[2].replace(/\n\n'[^']+' is waiting for your answer\.[\s\S]*$/, ""), at: m.created_at });
+        } else if ((mm = c.match(/^\[Scheduled routine '([^']+)' fired/))) {
+          items.push({ kind: "divider", text: `Routine “${mm[1]}” started`, at: m.created_at });
+        } else if ((mm = c.match(/^\[Note: ([\s\S]*)\]$/))) {
+          items.push({ kind: "divider", text: mm[1], at: m.created_at });
+          continue;  // a note doesn't end the bot's reply
+        } else if (c.startsWith("[Group chat ")) {
+          continue;
+        } else {
+          items.push({ kind: "user", text: c, at: m.created_at });
+        }
+        reply = null;
+        continue;
+      }
+      for (const b of m.content) {  // tool results belong to the reply in progress
+        if (b.type !== "tool_result") continue;
+        const s = byId[b.tool_use_id]; if (!s) continue;
+        const raw = typeof b.content === "string" ? b.content : (b.content || []).map((x) => x.text || "").join(" ");
+        s.err = !!b.is_error; s.res = resultSummary(raw, s.err); s.full = raw.slice(0, 2000);
+      }
+      continue;
+    }
+    if (!reply) { reply = { kind: "reply", id: m.id, at: m.created_at, thinking: [], steps: [], texts: [], handoffs: [], notes: [] }; items.push(reply); }
+    reply.endAt = m.created_at;
+    for (const b of m.content) {
+      if (b.type === "thinking" && b.thinking) reply.thinking.push(b.thinking);
+      else if (b.type === "text" && b.text) reply.texts.push(b.text);
+      else if (b.type === "tool_use" || b.type === "server_tool_use") {
+        const s = stepFor(b); reply.steps.push(s); byId[b.id] = s;
+        if (b.name === "message_bot") reply.handoffs.push(`Asked ${b.input?.bot}`);
+        if (b.name === "notify_bot") reply.handoffs.push(`Handed off to ${b.input?.bot}`);
+      } else if (b.type === "web_search_tool_result") { const s = byId[b.tool_use_id]; if (s) s.res = Array.isArray(b.content) ? `${b.content.length} results` : "error"; }
+      else if (b.type === "web_fetch_tool_result") { const s = byId[b.tool_use_id]; if (s) s.res = b.content && b.content.type === "web_fetch_result" ? "fetched" : "error"; }
+      else if (b.type === "compaction") reply.notes.push("Earlier context was compacted");
+      else if (b.type === "fallback") reply.notes.push("Answered by a fallback model");
+    }
+  }
+  return items;
+}
+
+// ---------- item renderers (return HTML; toggles use data-t) ----------
+function meHtml(text, at, queued = false) {
+  return `<div class="me ${queued ? "queued" : ""}"><span class="lbl">YOU · ${queued ? "QUEUED" : esc(fmtTime(at))}</span><div class="bub">${esc(text)}</div></div>`;
+}
+function dividerHtml(text) { return `<div class="divider"><span>${esc(text)}</span></div>`; }
+function peerHtml(it, toName) {
+  return `<div class="peer"><div class="rhead">${tile(it.from, 20, 5, 8.5)}<span class="rname">${esc(it.from)}</span><span class="rtime">to ${esc(toName)} · ${esc(fmtTime(it.at))}</span></div><div class="bub md">${md(it.text)}</div></div>`;
+}
+function replyHtml(it, name, running = false) {
+  const key = `r${it.id}`;
+  let h = `<div class="reply"><div class="rhead">${tile(name, 20, 5, 8.5)}<span class="rname">${esc(name)}</span><span class="rtime">${esc(fmtTime(it.endAt || it.at))}</span></div>`;
+  for (const n of it.notes) h += `<div class="rnote">${esc(n)}</div>`;
+  const thinking = it.thinking.join("\n\n").trim();
+  if (thinking) {
+    const o = ui.open[key + "t"];
+    h += `<div class="think"><span class="ttoggle" data-t="${key}t">◇ ${o ? "Hide" : "Show"} reasoning</span>${o ? `<p class="ttext">${esc(thinking)}</p>` : ""}</div>`;
+  }
+  if (it.steps.length) {
+    const o = ui.open[key + "s"];
+    // A step with no result is waiting on you (open approval/question), still running, or was interrupted.
+    const waitingOn = new Set((view.pending || []).map((p) => p.tool_use_id));
+    const stepState = (s) => s.res !== null ? (s.err ? "error" : "done") : waitingOn.has(s.id) ? "waiting" : running ? "running" : "skipped";
+    const states = it.steps.map(stepState);
+    const n = it.steps.length, plural = n > 1 ? "s" : "";
+    const tools = [...new Set(it.steps.map((s) => s.tool))].join(", ");
+    let icon, label;
+    if (states.includes("waiting")) { icon = `<span class="pulse" style="color:${AMBER}">●</span>`; label = `Waiting for you · ${tools}`; }
+    else if (states.includes("running")) { icon = `<span class="pulse" style="color:${GREEN}">●</span>`; label = `Running ${n} step${plural} · ${tools}`; }
+    else if (states.some((x) => x === "error" || x === "skipped")) { icon = `<span style="color:${AMBER}">!</span>`; label = `Ran ${n} step${plural} · ${tools}`; }
+    else { icon = `<span style="color:${GREEN}">✓</span>`; label = `Ran ${n} step${plural} · ${tools}`; }
+    const resText = (s, st) => st === "waiting" ? (s.tool === "ask you" ? "waiting for your answer" : "needs your approval") : st === "running" ? "running…" : st === "skipped" ? "not run" : s.res;
+    h += `<div class="steps"><div class="shead" data-t="${key}s">${icon}<span>${esc(label)}</span><span class="det">${o ? "hide" : "details"}</span></div>`;
+    if (o) h += `<div class="srows">${it.steps.map((s, i) => `<div class="srow"><span class="t">${esc(s.tool)}</span><span class="a" title="${esc(s.arg)}">${esc(s.arg)}</span><span class="r ${states[i] === "error" ? "err" : ""}" style="${states[i] === "waiting" ? "color:var(--amber)" : ""}" title="${esc(s.full)}">${esc(resText(s, states[i]))}</span></div>`).join("")}</div>`;
+    h += `</div>`;
+  }
+  for (const x of it.handoffs) h += `<span class="pill">↳ ${esc(x)}</span>`;
+  if (it.texts.length) h += `<div class="rtext md">${md(it.texts.join("\n\n"))}</div>`;
+  return h + `</div>`;
+}
+function itemsHtml(items, botName, runningLast = false) {
+  return items.map((it, i) => {
+    if (it.kind === "user") return meHtml(it.text, it.at);
+    if (it.kind === "peer") return peerHtml(it, botName);
+    if (it.kind === "divider") return dividerHtml(it.text);
+    return replyHtml(it, botName, runningLast && i === items.length - 1);
+  }).join("");
+}
+function pendingHtml(p) {
+  const who = p.bot || (view.bot && view.bot.name) || "Bot";
+  if (p.kind === "question") {
+    return `<div class="card" data-pid="${p.id}"><div class="why">${esc(who)} has a question</div><div style="white-space:pre-wrap">${esc(p.reason)}</div>
+      <div style="display:flex;gap:8px"><input class="field" style="flex:1" placeholder="Your answer"><button class="btn primary sm" data-answer>Answer</button></div></div>`;
+  }
+  const what = p.tool_name === "bash" ? p.tool_input.command : JSON.stringify(p.tool_input, null, 2);
+  return `<div class="card" data-pid="${p.id}"><div class="why">${esc(who)} wants to run ${esc(p.tool_name)} · ${esc(p.reason)}</div><pre>${esc(what)}</pre>
+    <div class="acts"><button class="btn primary sm" data-decide="approve">Approve</button><button class="btn danger sm" data-decide="deny">Deny</button></div></div>`;
+}
+function liveHtml(key, l) {
+  return `<div class="reply live" id="live-${esc(key)}"><div class="rhead">${tile(l.name, 20, 5, 8.5)}<span class="rname">${esc(l.name)}</span><span class="typing pulse">working…</span></div>
+    ${l.thought ? `<p class="ttext">${esc(l.thought)}</p>` : ""}
+    ${l.tools.length ? `<div class="ltools">${l.tools.map((t) => `<span>⚙ ${esc(t)}…</span>`).join("")}</div>` : ""}
+    ${l.text ? `<div class="rtext md">${md(l.text)}</div>` : ""}</div>`;
+}
+
+// ---------- render the whole view ----------
+function render(toBottom = false) {
+  if (!view) return;
+  const sc = $("#scroll");
+  const nearBottom = toBottom || sc.scrollHeight - sc.scrollTop - sc.clientHeight < 120;
+  if (view.kind === "bot") renderBotView(); else renderGroupView();
+  bindTranscript();
+  if (nearBottom) sc.scrollTop = sc.scrollHeight;
+}
+function renderBotView() {
+  const b = view.bot;
+  const cur = AUTONOMY.find(([v]) => v === b.autonomy) || AUTONOMY[0];
+  $("#header").innerHTML = `${tile(b.name, 38, 9, 13)}
+    <div class="who"><span class="nm">${esc(b.name)}${b.is_main ? ' <span class="tag">MAIN</span>' : ""}<button class="iconbtn" id="editbot" title="Rename or change role">✎</button>
+      <span class="status"><span class="dot ${view.status === "running" ? "pulse" : ""}" style="background:${view.status === "running" ? GREEN : view.status.startsWith("awaiting") ? AMBER : view.status === "error" ? "var(--red)" : GREY}"></span>${esc(STATUS_TEXT[view.status] || view.status)}</span></span>
+      <span class="role">${esc(b.role || "")}</span></div>
+    <div class="hright">${b.is_main ? "" : '<button class="btn sm" id="makemain" title="Lead its groups and get unaddressed group messages">Make main</button>'}
+      <span class="label">Autonomy</span><div class="seg">${AUTONOMY.map(([v, l, t]) => `<button data-auto="${v}" title="${esc(t)}" class="${v === b.autonomy ? "on" : ""}">${l}</button>`).join("")}</div></div>`;
+  $("#editbot").onclick = () => editBot(b);
+  if ($("#makemain")) $("#makemain").onclick = async () => { await api(`/api/bots/${b.id}`, { method: "PATCH", body: JSON.stringify({ is_main: true }) }); await reloadBot(); };
+  document.querySelectorAll("[data-auto]").forEach((x) => x.onclick = () => setAutonomy(x.dataset.auto));
+  renderRoutines();
+  $("#input").placeholder = `Message ${b.name}…`;
+  $("#crow").innerHTML = `<select class="cchip" id="bot-model-pick" title="Model ${esc(b.name)} runs on. Takes effect on its next turn.">${modelOptions(b.model || "")}</select>
+    <button class="cchip" id="autochip" title="${esc(cur[2])}">${cur[1]}</button>
+    <span class="kbd">⇧↵ new line</span><button id="send">Send</button>`;
+  $("#bot-model-pick").onchange = async () => {
+    try { await api(`/api/bots/${b.id}`, { method: "PATCH", body: JSON.stringify({ model: $("#bot-model-pick").value }) }); await reloadBot(); }
+    catch (e) { sys(e.message, true); }
+  };
+  $("#autochip").onclick = () => setAutonomy(b.autonomy === "autonomous" ? "supervised" : "autonomous");
+  $("#send").onclick = send;
+
+  // transcript: EARLIER (older chats) on top, then DM + teammate/routine dividers in time order
+  const earlier = view.activity.filter((s) => s.origin === "chat");
+  const work = view.activity.filter((s) => s.origin !== "chat");
+  const items = buildItems(view.messages);
+  const running = view.status === "running";
+  const rows = items.map((it, i) => ({ at: it.at, html: itemsHtml([it], b.name, running && i === items.length - 1) }));
+  for (const s of work) rows.push({ at: s.created_at, html: activityHtml(s) });
+  rows.sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0));
+  let h = "";
+  if (earlier.length) {
+    h += `<div class="earlier"><span class="label">Earlier</span><div class="items">${earlier.map((s) =>
+      `<button class="eitem ${ui.act[s.id] ? "on" : ""}" data-act="${s.id}"><span>${esc(s.title)}</span><span class="d">${esc(fmtTime(s.created_at))}</span></button>`).join("")}</div>
+      ${earlier.filter((s) => ui.act[s.id]).map((s) => `<div class="nested">${itemsHtml(buildItems(ui.act[s.id]), b.name) || '<div class="sys">Empty conversation</div>'}</div>`).join("")}</div>`;
+  }
+  h += rows.map((r) => r.html).join("");
+  h += view.pending.map(pendingHtml).join("");
+  h += ui.queued.map((t) => meHtml(t, null, true)).join("");
+  h += noticesHtml();
+  h += Object.entries(live).map(([k, l]) => liveHtml(k, l)).join("");
+  if (!h) h = `<div class="empty">${tile(b.name, 52, 12, 18)}<b>${esc(b.name)}</b><span>${esc(b.role || "")}</span><span style="margin-top:8px">This is your direct line to ${esc(b.name)}. Give it a job, and it'll come back when it's done or when it needs you.</span></div>`;
+  $("#transcript").innerHTML = h;
+}
+function activityHtml(s) {
+  const icon = s.origin === "routine" ? "⏰" : "↔";
+  const color = s.status === "running" ? GREEN : s.status.startsWith("awaiting") ? AMBER : s.status === "error" ? "var(--red)" : GREY;
+  let h = `<div class="divider"><button data-act="${s.id}" title="${esc(s.summary || "")}">${icon} ${esc(s.title)} <span class="dot ${s.status === "running" ? "pulse" : ""}" style="background:${color}"></span> ${esc(STATUS_TEXT[s.status] || s.status)} ${ui.act[s.id] ? "▴" : "▾"}</button></div>`;
+  if (ui.act[s.id]) h += `<div class="nested">${itemsHtml(buildItems(ui.act[s.id]), view.bot.name, s.status === "running") || '<div class="sys">Nothing yet</div>'}</div>`;
+  return h;
+}
+function renderGroupView() {
+  const g = view.group, lead = view.members.find((m) => m.lead);
+  $("#header").innerHTML = `<div class="stack">${view.members.map((m) => tile(m.name, 30, 8, 10, "")).join("")}</div>
+    <div class="who" style="margin-left:10px"><span class="nm">${esc(g.name)}</span>
+      <span class="role">${esc(view.members.map((m) => m.name).join(", "))}${lead ? ` · ${esc(lead.name)} routes your messages` : ""}</span></div>
+    <div class="hright">${view.members.map((m) => `<span class="status" title="${esc((m.role ? m.role + " · " : "") + modelLabel(m.model))}"><span class="dot ${m.status === "running" ? "pulse" : ""}" style="background:${m.status === "running" ? GREEN : m.status.startsWith("awaiting") ? AMBER : GREY}"></span>${esc(m.name)}</span>`).join("")}</div>`;
+  document.querySelectorAll("header .stack .tile").forEach((t) => t.onclick = () => insertMention(t.title));
+  renderRoutines();
+  $("#input").placeholder = `Message ${g.name}, or @ a bot…`;
+  $("#crow").innerHTML = view.members.map((m) => `<button class="cchip" data-mention="${esc(m.name)}">@${esc(m.name)}</button>`).join("") +
+    `<span class="kbd">⇧↵ new line</span><button id="send">Send</button>`;
+  document.querySelectorAll("[data-mention]").forEach((x) => x.onclick = () => insertMention(x.dataset.mention));
+  $("#send").onclick = send;
+
+  let h = view.log.map((e) => {
+    if (e.speaker === "You") return meHtml(e.text, e.created_at);
+    if (e.speaker === "system") return dividerHtml(e.text);
+    return replyHtml({ kind: "reply", id: "g" + e.id, at: e.created_at, endAt: e.created_at, thinking: [], steps: [], texts: [e.text], handoffs: [], notes: [] }, e.speaker);
+  }).join("");
+  h += view.pending.map(pendingHtml).join("");
+  h += noticesHtml();
+  h += Object.entries(live).map(([k, l]) => liveHtml(k, l)).join("");
+  if (!h) h = `<div class="empty"><div class="stack">${view.members.map((m) => tile(m.name, 40, 10, 13)).join("")}</div><b style="margin-top:8px">${esc(g.name)}</b><span>Everyone here sees every message. ${lead ? `${esc(lead.name)} answers by default;` : ""} @mention a bot to bring it in, and bots can @mention each other.</span></div>`;
+  $("#transcript").innerHTML = h;
+}
+function bindTranscript() {
+  document.querySelectorAll("#transcript [data-t]").forEach((t) => t.onclick = () => { ui.open[t.dataset.t] = !ui.open[t.dataset.t]; render(); });
+  document.querySelectorAll("#transcript [data-act]").forEach((t) => t.onclick = () => toggleThread(t.dataset.act));
+  document.querySelectorAll("#transcript .card").forEach((card) => {
+    const pid = card.dataset.pid;
+    card.querySelectorAll("[data-decide]").forEach((btn) => btn.onclick = async () => {
+      card.querySelectorAll("button").forEach((x) => x.disabled = true);
+      try { await api(`/api/pending/${pid}`, { method: "POST", body: JSON.stringify({ decision: btn.dataset.decide }) }); }
+      catch (e) { sys(e.message, true); card.querySelectorAll("button").forEach((x) => x.disabled = false); }
+    });
+    const ans = card.querySelector("[data-answer]");
+    if (ans) {
+      const inp = card.querySelector("input");
+      const go = async () => {
+        const t = inp.value.trim(); if (!t) return;
+        ans.disabled = true;
+        try { await api(`/api/pending/${pid}/answer`, { method: "POST", body: JSON.stringify({ text: t }) }); }
+        catch (e) { ans.disabled = false; sys(e.message, true); }
+      };
+      ans.onclick = go; inp.onkeydown = (e) => { if (e.key === "Enter") go(); };
+    }
+  });
+}
+async function toggleThread(id) {
+  if (ui.act[id]) { delete ui.act[id]; render(); return; }
+  const r = await api(`/api/sessions/${id}`);
+  ui.act[id] = r.messages; render();
+}
+// Notices live in state so a re-render (e.g. the status event that follows an error) can't erase them.
+function sys(text, err = false) { ui.notices.push({ text, err }); render(true); }
+const noticesHtml = () => ui.notices.map((n) => `<div class="sys ${n.err ? "err" : ""}">${esc(n.text)}</div>`).join("");
+function renderRoutines() {
+  const r = $("#routines"), list = view.kind === "bot" ? view.routines : null;
+  if (!list || !list.length) { r.style.display = "none"; r.innerHTML = ""; return; }
+  r.style.display = "flex";
+  r.innerHTML = `<span class="label">Routines</span>` + list.map((x) => `
+    <span class="routine" title="${esc(x.prompt)}">⏰ ${esc(x.name)} <code>${esc(x.cron)}</code>
+      <button class="btn sm" data-run="${x.id}">Run</button>
+      <button class="btn sm" data-toggle="${x.id}" data-enabled="${x.enabled}">${x.enabled ? "Pause" : "Resume"}</button>
+      <button class="btn danger sm" data-del="${x.id}">✕</button></span>`).join("");
+  r.querySelectorAll("[data-run]").forEach((b) => b.onclick = () => api(`/api/routines/${b.dataset.run}/run`, { method: "POST" }));
+  r.querySelectorAll("[data-toggle]").forEach((b) => b.onclick = async () => { await api(`/api/routines/${b.dataset.toggle}`, { method: "PATCH", body: JSON.stringify({ enabled: b.dataset.enabled !== "1" }) }); await reloadBot(); });
+  r.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => { if (confirm("Delete this routine?")) { await api(`/api/routines/${b.dataset.del}`, { method: "DELETE" }); await reloadBot(); } });
+}
+async function reloadBot() { if (view && view.kind === "bot") { await loadBot(); render(); loadSidebar(); } }
+async function setAutonomy(v) {
+  try { await api(`/api/bots/${view.bot.id}`, { method: "PATCH", body: JSON.stringify({ autonomy: v }) }); await reloadBot(); }
+  catch (e) { sys(e.message, true); }
+}
+function insertMention(name) {
+  const i = $("#input"), add = `@${name} `;
+  i.value = i.value && !i.value.endsWith(" ") ? `${i.value} ${add}` : i.value + add; i.focus(); autosize();
+}
+function editBot(b) {
+  const who = $("header .who");
+  who.innerHTML = `<div style="display:flex;flex-direction:column;gap:6px;max-width:560px">
+      <input class="field" id="edit-name" maxlength="40" placeholder="Name" value="${esc(b.name)}">
+      <textarea class="field" id="edit-role" rows="2" placeholder="Role: what this bot is for">${esc(b.role || "")}</textarea>
+      <div style="display:flex;gap:6px;align-items:center"><button class="btn primary sm" id="edit-save">Save</button><button class="btn sm" id="edit-cancel">Cancel</button><span id="edit-err" style="color:var(--red);font-size:12px"></span></div></div>`;
+  const nameInput = $("#edit-name"); nameInput.focus(); nameInput.select();
+  const save = async () => {
+    $("#edit-save").disabled = true;
+    try { await api(`/api/bots/${b.id}`, { method: "PATCH", body: JSON.stringify({ name: nameInput.value, role: $("#edit-role").value }) }); await reloadBot(); }
+    catch (e) { $("#edit-err").textContent = e.message; $("#edit-save").disabled = false; }
+  };
+  $("#edit-save").onclick = save;
+  $("#edit-cancel").onclick = () => render();
+  nameInput.onkeydown = (e) => { if (e.key === "Enter") save(); if (e.key === "Escape") render(); };
+  $("#edit-role").onkeydown = (e) => { if (e.key === "Escape") render(); };
+}
+
+// ---------- live events ----------
+function patchLive(key, name, ev) {
+  const l = live[key] || (live[key] = { name, text: "", thought: "", tools: [] });
+  if (ev.type === "text_delta") l.text += ev.text;
+  else if (ev.type === "thinking_delta") l.thought += ev.text;
+  else if (ev.type === "tool_start") l.tools.push(ev.name);
+  const node = document.getElementById(`live-${key}`);
+  if (node) {
+    const sc = $("#scroll"), atBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 120;
+    node.outerHTML = liveHtml(key, l);
+    if (atBottom) sc.scrollTop = sc.scrollHeight;
+  } else render();
+}
+function onEvent(ev) {
+  if (!view) return;
+  if (view.kind === "group") return onGroupEvent(ev);
+  if (!view.dm) return;
+  if (ev.session_id === view.dm) return onDmEvent(ev);
+  onActivityEvent(ev);
+}
+function onDmEvent(ev) {
+  const name = view.bot.name;
+  switch (ev.type) {
+    case "text_delta": case "thinking_delta": case "tool_start": patchLive("dm", name, ev); break;
+    case "queued": ui.queued.push(ev.text); render(true); break;
+    case "message": {
+      const m = ev.message;
+      view.messages.push(m);
+      if (m.role === "assistant") delete live.dm;
+      if (m.role === "user" && typeof m.content === "string") { const i = ui.queued.indexOf(m.content); if (i >= 0) ui.queued.splice(i, 1); }
+      render(); break;
+    }
+    case "pending": view.pending.push(ev.item); render(true); break;
+    case "pending_resolved": view.pending = view.pending.filter((p) => p.id !== ev.id); render(); break;
+    case "status": view.status = ev.status; if (ev.status === "running") ui.notices = []; else delete live.dm; render(); break;
+    case "usage": $("#meta").textContent = `${modelLabel(ev.model)} · in ${ev.input_tokens} · cache read ${ev.cache_read_input_tokens} · cache write ${ev.cache_creation_input_tokens} · out ${ev.output_tokens}`; break;
+    case "routine_created": reloadBot(); break;
+    case "notice": sys(ev.message); break;
+    case "error": delete live.dm; render(); sys(ev.message, true); break;
+  }
+}
+async function onActivityEvent(ev) {
+  // A teammate request or routine run on this bot (not its DM).
+  if (ev.type === "pending") { view.pending.push(ev.item); render(true); return; }
+  if (ev.type === "pending_resolved") { view.pending = view.pending.filter((p) => p.id !== ev.id); render(); return; }
+  if (!["message", "status"].includes(ev.type)) return;
+  let s = view.activity.find((x) => x.id === ev.session_id);
+  if (!s) {
+    const r = await api(`/api/sessions/${ev.session_id}`);
+    if (!view || view.kind !== "bot" || r.session.bot_id !== view.id || view.activity.some((x) => x.id === r.session.id)) return;
+    s = { ...r.session, summary: "" }; view.activity.push(s);
+  }
+  if (ev.type === "status") s.status = ev.status;
+  if (ev.type === "message") {
+    const m = ev.message;
+    if (m.role === "assistant") { const t = m.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim(); if (t) s.summary = t.slice(0, 400); }
+    if (ui.act[s.id]) ui.act[s.id].push(m);
+  }
+  render();
+}
+function onGroupEvent(ev) {
+  switch (ev.type) {
+    case "group_message":
+      if (ev.entry.bot_id) delete live[ev.entry.bot_id];
+      view.log.push(ev.entry); render(true); break;
+    case "text_delta": case "thinking_delta": case "tool_start": patchLive(ev.bot_id, ev.bot, ev); break;
+    case "status": {
+      const m = view.members.find((x) => x.id === ev.bot_id); if (m) m.status = ev.status;
+      if (ev.status !== "running") delete live[ev.bot_id];
+      render(); break;
+    }
+    case "pending": view.pending.push({ ...ev.item, bot: ev.bot }); render(true); break;
+    case "pending_resolved": view.pending = view.pending.filter((p) => p.id !== ev.id); render(); break;
+    case "usage": $("#meta").textContent = `${ev.bot} (${modelLabel(ev.model)}) · in ${ev.input_tokens} · cache read ${ev.cache_read_input_tokens} · out ${ev.output_tokens}`; break;
+    case "error": delete live[ev.bot_id]; render(); sys(`${ev.bot}: ${ev.message}`, true); break;
+  }
+}
+
+// ---------- composer ----------
+function autosize() { const i = $("#input"); i.style.height = "auto"; i.style.height = Math.min(i.scrollHeight, 200) + "px"; }
+async function send() {
+  const text = $("#input").value.trim();
+  if (!text || !view) return;
+  $("#input").value = ""; autosize(); ui.notices = [];
+  try {
+    await api(view.kind === "bot" ? `/api/bots/${view.id}/messages` : `/api/groups/${view.id}/messages`, { method: "POST", body: JSON.stringify({ text }) });
+  } catch (e) { sys(e.message, true); $("#input").value = text; autosize(); }
+}
+$("#input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+$("#input").addEventListener("input", autosize);
+
+// ---------- create bot / group ----------
+$("#presets").innerHTML = PRESETS.map(([n], i) => `<button class="chip" data-i="${i}">${n}</button>`).join("");
+$("#presets").querySelectorAll(".chip").forEach((c) => c.onclick = () => { const [n, r] = PRESETS[+c.dataset.i]; $("#bot-name").value = n; $("#bot-role").value = r; });
+$("#new-bot").onclick = () => { $("#group-form").classList.remove("open"); $("#bot-form").classList.toggle("open"); $("#bot-name").focus(); };
+$("#bot-cancel").onclick = () => $("#bot-form").classList.remove("open");
+$("#bot-create").onclick = async () => {
+  const name = $("#bot-name").value.trim(), role = $("#bot-role").value.trim(), model = $("#bot-model").value;
+  if (!name) return $("#bot-name").focus();
+  try {
+    const b = await api("/api/bots", { method: "POST", body: JSON.stringify({ name, role, model }) });
+    $("#bot-form").classList.remove("open"); $("#bot-name").value = ""; $("#bot-role").value = ""; $("#bot-model").value = "";
+    await loadSidebar(); open("bot", b.id);
+  } catch (e) { alert(e.message); }
+};
+$("#new-group").onclick = () => {
+  $("#bot-form").classList.remove("open");
+  const f = $("#group-form");
+  if (!f.classList.contains("open")) {
+    $("#group-bots").innerHTML = side.bots.map((b) => `<label><input type="checkbox" value="${b.id}" aria-label="${esc(b.name)}" ${b.is_main ? "checked" : ""}> ${esc(b.name)}${b.is_main ? ' <span class="tag">MAIN</span>' : ""}</label>`).join("");
+  }
+  f.classList.toggle("open"); $("#group-name").focus();
+};
+$("#group-cancel").onclick = () => $("#group-form").classList.remove("open");
+$("#group-create").onclick = async () => {
+  const name = $("#group-name").value.trim();
+  const bot_ids = [...document.querySelectorAll("#group-bots input:checked")].map((x) => x.value);
+  if (!name) return $("#group-name").focus();
+  try {
+    const g = await api("/api/groups", { method: "POST", body: JSON.stringify({ name, bot_ids }) });
+    $("#group-form").classList.remove("open"); $("#group-name").value = "";
+    await loadSidebar(); open("group", g.id);
+  } catch (e) { alert(e.message); }
+};
+
+// ---------- auth check ----------
+$("#preflight").onclick = async () => {
+  const btn = $("#preflight");
+  btn.disabled = true; btn.textContent = "checking…";
+  try {
+    const r = await api("/api/preflight", { method: "POST" });
+    btn.textContent = r.ok ? "auth ok" : "auth failed"; btn.title = r.detail;
+    $("#fdot").style.background = r.ok ? GREEN : "var(--red)";
+  } catch (e) { btn.textContent = "auth failed"; btn.title = e.message; }
+  finally { btn.disabled = false; }
+};
+
+// ---------- boot ----------
+(async () => {
+  MODELS = await api("/api/models");
+  $("#bot-model").innerHTML = modelOptions("");
+  health = await api("/api/health");
+  const ok = health.has_credentials;
+  $("#dot").style.background = ok ? GREEN : "var(--red)";
+  $("#fdot").style.background = ok ? GREEN : "var(--red)";
+  $("#fmodel").textContent = health.default_model || health.model;
+  $("#preflight").textContent = ok ? "check auth" : "no credentials";
+  if (!ok) { const b = $("#banner"); b.style.display = "block"; b.textContent = "No Anthropic credentials found. Put ANTHROPIC_API_KEY or a Claude Code OAuth token (sk-ant-oat01-…) in .env, then restart the server."; }
+  const sideEs = new EventSource("/api/events?channel=sidebar");
+  sideEs.onmessage = refreshSidebar;
+  setInterval(loadSidebar, 20000);
+  await loadSidebar();
+  let saved = null; try { saved = localStorage.getItem("openbot:view"); } catch {}
+  if (saved) {
+    const [k, id] = saved.split(":");
+    if ((k === "bot" && side.bots.some((b) => b.id === id)) || (k === "group" && side.groups.some((g) => g.id === id))) return open(k, id);
+  }
+  const main = side.bots.find((b) => b.is_main) || side.bots[0];
+  if (main) open("bot", main.id);
+})();
+</script>
+</body>
+</html>

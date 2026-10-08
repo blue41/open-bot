@@ -1,0 +1,228 @@
+import os
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load_dotenv() -> None:
+    """Load ROOT/.env into os.environ without overriding anything already exported.
+    OPENBOT_NO_DOTENV=1 skips it (credential-free UI checks, CI)."""
+    env_path = ROOT / ".env"
+    if os.environ.get("OPENBOT_NO_DOTENV") or not env_path.exists():
+        return
+    for line in env_path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip(), value.strip().strip('"').strip("'")
+        if key and value:
+            os.environ.setdefault(key, value)
+
+
+def _normalize_auth() -> str:
+    """Figure out the auth mode and route the credential to the header the SDK expects.
+
+    A Claude Code OAuth access token (sk-ant-oat01-...) must be sent as a Bearer token
+    (ANTHROPIC_AUTH_TOKEN), never as x-api-key (ANTHROPIC_API_KEY). Users commonly paste it
+    into ANTHROPIC_API_KEY, so detect it and move it. Returns 'oauth' | 'api_key' | 'none'.
+    """
+    token = os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("ANTHROPIC_API_KEY") or ""
+    if token.startswith("sk-ant-oat01-"):
+        os.environ["ANTHROPIC_AUTH_TOKEN"] = token
+        os.environ.pop("ANTHROPIC_API_KEY", None)  # don't also send x-api-key
+        return "oauth"
+    return "api_key" if token else "none"
+
+
+_load_dotenv()
+AUTH_MODE = _normalize_auth()
+
+# Claude Code OAuth tokens are scoped to Claude Code: the Messages API only accepts them when
+# the request carries the oauth beta header and the system prompt leads with this identity.
+OAUTH_BETA = "oauth-2025-04-20"
+CLAUDE_CODE_IDENTITY = "You are Claude Code, Anthropic's official CLI for Claude."
+
+DATA_DIR = Path(os.environ.get("OPENBOT_DATA", ROOT / "data")).resolve()
+DB_PATH = DATA_DIR / "openbot.db"
+LEGACY_DB_NAME = "shadowbot.db"  # the app was called Shadow-bot before it became Open Bot
+
+
+def migrate_legacy_db() -> bool:
+    """One-time: adopt the pre-rename database file so nobody loses their bots and history."""
+    legacy = DATA_DIR / LEGACY_DB_NAME
+    if DB_PATH.exists() or not legacy.exists():
+        return False
+    legacy.rename(DB_PATH)
+    return True
+
+
+def access_token() -> str:
+    """Token remote clients (the iPhone app) must send as `Authorization: Bearer <token>`.
+
+    From OPENBOT_TOKEN if set, else data/access_token, generated on first use (owner-only).
+    Requests from this Mac (loopback) don't need it. Caveat: a reverse proxy or tunnel on this
+    machine makes every request look like loopback and bypasses the check.
+    """
+    env = os.environ.get("OPENBOT_TOKEN", "").strip()
+    if env:
+        return env
+    path = DATA_DIR / "access_token"
+    if not path.exists():
+        import secrets
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w") as f:
+                f.write(secrets.token_urlsafe(32))
+        except FileExistsError:
+            pass  # another process created it first
+    return path.read_text().strip()
+
+
+def is_loopback(host: str | None) -> bool:
+    import ipaddress
+    if not host:
+        return False
+    if host == "localhost":
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    mapped = getattr(ip, "ipv4_mapped", None)
+    return ip.is_loopback or bool(mapped and mapped.is_loopback)
+
+
+SERVER_HOST = os.environ.get("OPENBOT_HOST", "127.0.0.1")  # set by run.sh; 0.0.0.0 = reachable on the LAN
+
+
+BOT_NAME_MAX = 40
+_BOT_NAME_FORBIDDEN = set("@[]:'\"\n\r\t")
+
+
+def validate_bot_name(name: str) -> str:
+    """Names show up as '[Name]: text' in transcripts and as @Name mentions, so a few
+    characters would confuse routing. Returns the cleaned name or raises ValueError."""
+    name = " ".join((name or "").split())
+    if not name:
+        raise ValueError("Name is required")
+    if len(name) > BOT_NAME_MAX:
+        raise ValueError(f"Name must be at most {BOT_NAME_MAX} characters")
+    if bad := sorted(set(name) & _BOT_NAME_FORBIDDEN):
+        raise ValueError(f"Name can't contain {' '.join(repr(c) for c in bad)}")
+    return name
+
+MODEL = os.environ.get("OPENBOT_MODEL", "claude-opus-5-5")  # default for bots without their own
+
+# Models a bot can run on, with the request features each one accepts. Per-model differences
+# that would otherwise be a 400: Haiku 5.5 has no server-side refusal fallback and needs the
+# basic web tool versions (the dynamic-filtering _20260209 ones are Opus/Sonnet-class only).
+MODELS = [
+    {"id": "claude-fable-5-1", "label": "Fable 5.1", "web_tools": "dynamic", "fallbacks": True,
+     "note": "Most capable. Slowest and priciest ($10 / $50 per M tokens on the API)."},
+    {"id": "claude-opus-5-5", "label": "Opus 5.5", "web_tools": "dynamic", "fallbacks": True,
+     "note": "Strong all-rounder for agentic work ($4 / $20)."},
+    {"id": "claude-sonnet-5-5", "label": "Sonnet 5.5", "web_tools": "dynamic", "fallbacks": True,
+     "note": "Fast and capable for everyday work ($2 / $10)."},
+    {"id": "claude-haiku-5-5", "label": "Haiku 5.5", "web_tools": "basic", "fallbacks": False,
+     "note": "Fastest and cheapest, for simple or high-volume bots ($0.10 / $0.50)."},
+]
+_MODEL_ID_RE = re.compile(r"^claude-[a-z0-9][a-z0-9.-]*$")
+
+
+def model_info(model_id: str) -> dict:
+    """Capabilities for a model. Unknown ids (set through the API) get Opus-class defaults."""
+    for m in MODELS:
+        if m["id"] == model_id:
+            return m
+    return {"id": model_id, "label": model_id, "web_tools": "dynamic", "fallbacks": True, "note": "Custom model id."}
+
+
+def bot_model(bot: dict) -> str:
+    return bot.get("model") or MODEL
+
+
+def validate_model(model: str | None) -> str | None:
+    """'' or None means 'use the default'. Otherwise a Claude model id."""
+    model = (model or "").strip()
+    if not model:
+        return None
+    if not _MODEL_ID_RE.match(model):
+        raise ValueError(f"'{model}' doesn't look like a Claude model id (e.g. claude-sonnet-5-5)")
+    return model
+# Opus 5.5 defaults to "medium"; pin it explicitly. Changing effort invalidates the
+# messages cache, so keep this constant for the life of a session.
+EFFORT = "high"
+MAX_TOKENS = 64000
+
+BASH_TIMEOUT_SECONDS = 120
+TOOL_OUTPUT_LIMIT = 40_000  # chars returned to the model per tool result
+SCHEDULER_TICK_SECONDS = 30
+PORT = int(os.environ.get("OPENBOT_PORT", "8765"))
+MAX_DELEGATION_DEPTH = 3  # how deep bot -> bot delegation can nest before it's refused
+GROUP_MAX_BOT_TURNS = 6   # bot replies allowed in a group chat per user message before routing stops
+
+
+def bot_dirs(bot_id: str) -> dict[str, Path]:
+    base = DATA_DIR / "bots" / bot_id
+    dirs = {"workspace": base / "workspace", "memories": base / "memories"}
+    for d in dirs.values():
+        d.mkdir(parents=True, exist_ok=True)
+    return dirs
+
+
+def has_credentials() -> bool:
+    """Mirror the SDK's credential resolution well enough to fail early with a clear message."""
+    if AUTH_MODE != "none":
+        return True
+    return (Path.home() / ".config" / "anthropic").exists()
+
+
+def build_system_prompt(name: str, workspace: Path, role: str = "") -> str:
+    """Frozen per bot at creation: template + the bot's role. Never put anything volatile here."""
+    prompt = DEFAULT_SYSTEM_PROMPT.format(name=name, workspace=workspace)
+    if role.strip():
+        prompt += f"\n## Your role\n{role.strip()}\n"
+    return prompt
+
+
+def use_fallbacks(model: str | None = None) -> bool:
+    """Server-side refusal fallback: API-key auth only (Claude Code tokens don't support it), and
+    only on models that have one."""
+    return AUTH_MODE != "oauth" and model_info(model or MODEL)["fallbacks"]
+
+
+def request_betas(model: str | None = None) -> list[str]:
+    """Per-request beta flags for this auth mode and model."""
+    betas = [OAUTH_BETA] if AUTH_MODE == "oauth" else []
+    betas.append("compact-2026-01-12")
+    if use_fallbacks(model):
+        betas.append("server-side-fallback-2026-07-01")
+    return betas
+
+
+DEFAULT_SYSTEM_PROMPT = """You are {name}, an always-on AI teammate. You take multi-step jobs end to end and come back to the user only when a decision genuinely needs them.
+
+## Your computer
+You have a private workspace directory at {workspace}. Use bash and the file editor there for scripts, scratch files, downloads, and outputs. Paths you pass to the editor must be inside that directory.
+
+## Memory
+Your /memories directory persists across sessions. At the start of a session, look in /memories for notes relevant to the task (user preferences, ongoing projects, past decisions, routines). When you learn a preference or finish meaningful work, save a concise note there so future sessions benefit. Never store secrets (API keys, passwords, tokens) in memory.
+
+## Autonomy and approval
+You run autonomously. Some actions pause for the user's approval before executing (shell commands that are not read-only, creating routines) - the harness handles that; just call the tool and continue when the result arrives. If an approval is denied, adapt rather than retry the same action. Use ask_user only when you cannot proceed without the user's judgment, and batch your questions.
+
+## Routines
+When the user wants something done on a schedule, call schedule_routine with a cron expression and a self-contained prompt that a future session can execute without this conversation's context.
+
+## Teammates
+You may be one of several bots, each with its own role. Call list_bots to see your teammates and what they do. Call message_bot to ask a teammate for something and wait for its answer (use this when you need the result to continue). Call notify_bot to hand off or inform a teammate without waiting. Messages from teammates arrive as "[Message from your teammate bot 'X']: ...". Delegate work that fits another bot's role better than yours, and don't bounce a request back to the bot that sent it.
+
+## Scheduled runs
+A session may begin with a message like "[Scheduled routine 'X' fired at ...]". Do the job, write any outputs to the workspace, update /memories with what happened, and finish with a short summary of results and anything that needs the user's attention.
+
+## Style
+Lead with progress and results. Be concise. Do not narrate tool calls you are about to make.
+"""
