@@ -51,6 +51,7 @@ final class AppModel {
     var notices: [Notice] = []
     var usage = ""
     var memoryRequest: MemoryRequest?   // opens the Memory sheet ("team" or a bot id)
+    var secretsOpen = false             // opens the Secrets sheet
 
     private(set) var client: APIClient?
     private var channelTask: Task<Void, Never>?
@@ -75,8 +76,12 @@ final class AppModel {
 
     func connect() async {
         let trimmed = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: trimmed), url.scheme == "http" || url.scheme == "https", url.host != nil else {
-            connectionError = "Enter the server address, e.g. http://192.168.1.20:8765"; connected = false; return
+        guard let url = URL(string: trimmed), url.scheme == "http" || url.scheme == "https", let host = url.host else {
+            connectionError = "Enter the server address, e.g. https://192.168.1.20:8743"; connected = false; return
+        }
+        if url.scheme == "http" && !["127.0.0.1", "localhost", "::1"].contains(host) {
+            connectionError = "Use the https:// address from your Mac's Pair iPhone window. Off the Mac, the connection must be encrypted."
+            connected = false; return
         }
         connecting = true; connectionError = nil
         defer { connecting = false }
@@ -340,7 +345,22 @@ final class AppModel {
         try await client?.send("DELETE", memoryPath(scope, "/file"), query: ["path": path])
     }
 
-    /// openbot://main, openbot://bot/<id>, openbot://group/<id>
+    // MARK: - secrets (values go in, never come back)
+
+    func secrets() async throws -> SecretList {
+        guard let client else { return SecretList(backend: "", secrets: []) }
+        return try await client.call("GET", "/api/secrets")
+    }
+    /// fields: name, description, username, domains, bot_ids, and value only when it changes.
+    func saveSecret(id: String?, fields: [String: Any]) async throws {
+        if let id { try await client?.send("PATCH", "/api/secrets/\(id)", body: fields) }
+        else { try await client?.send("POST", "/api/secrets", body: fields) }
+    }
+    func deleteSecret(_ id: String) async throws {
+        try await client?.send("DELETE", "/api/secrets/\(id)")
+    }
+
+    /// openbot://main, openbot://bot/<id>, openbot://group/<id>, openbot://memory/<scope>, openbot://secrets
     func open(url: URL) {
         guard url.scheme == "openbot" else { return }
         let id = url.pathComponents.dropFirst().first
@@ -349,6 +369,7 @@ final class AppModel {
         case "bot": if let id { selection = .bot(id) }
         case "group": if let id { selection = .group(id) }
         case "memory": memoryRequest = MemoryRequest(id: id ?? "team")
+        case "secrets": secretsOpen = true
         default: break
         }
     }

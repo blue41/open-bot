@@ -59,6 +59,10 @@ enum Transcript {
             case "message_bot": return ("ask", "\(s("bot")): \(s("message"))")
             case "notify_bot": return ("notify", "\(s("bot")): \(s("message"))")
             case "list_bots": return ("team", "list teammates")
+            case "list_secrets": return ("secrets", "list secrets")
+            case "run_with_secrets":
+                let names = (i["secrets"]?.array ?? []).compactMap(\.string).map { "$" + $0 }.joined(separator: " ")
+                return ("bash+secrets", "\(names) \(s("command"))")
             case "schedule_routine": return ("routine", "\(s("name")) · \(s("cron"))")
             case "ask_user": return ("ask you", s("question"))
             default: return (name, i.compact)

@@ -119,6 +119,7 @@ CREATE TABLE IF NOT EXISTS connectors (
     headers TEXT NOT NULL DEFAULT '{}',
     secret TEXT,
     secret_command TEXT,
+    browser INTEGER NOT NULL DEFAULT 0,  -- a web browser: one per bot, and can type saved logins
     enabled INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL
 );
@@ -126,6 +127,21 @@ CREATE TABLE IF NOT EXISTS bot_connectors (
     bot_id TEXT NOT NULL,
     connector_id TEXT NOT NULL,
     PRIMARY KEY (bot_id, connector_id)
+);
+-- Secrets: names and grants only. Values live in the macOS Keychain (openbot/vault.py).
+CREATE TABLE IF NOT EXISTS secrets (
+    id TEXT PRIMARY KEY,
+    name TEXT UNIQUE NOT NULL,       -- also the env var name, e.g. GITHUB_TOKEN
+    description TEXT NOT NULL DEFAULT '',
+    username TEXT NOT NULL DEFAULT '',  -- for website logins; shown to bots (the value is the password)
+    domains TEXT NOT NULL DEFAULT '[]', -- sites it may be typed into, e.g. ["github.com"]
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bot_secrets (
+    bot_id TEXT NOT NULL,
+    secret_id TEXT NOT NULL,
+    PRIMARY KEY (bot_id, secret_id)
 );
 """
 
@@ -143,6 +159,14 @@ class Store:
 
     def _migrate(self) -> None:
         """Add columns introduced after a database was first created."""
+        secret_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(secrets)").fetchall()}
+        if "username" not in secret_cols:
+            self.conn.execute("ALTER TABLE secrets ADD COLUMN username TEXT NOT NULL DEFAULT ''")
+        if "domains" not in secret_cols:
+            self.conn.execute("ALTER TABLE secrets ADD COLUMN domains TEXT NOT NULL DEFAULT '[]'")
+        con_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(connectors)").fetchall()}
+        if "browser" not in con_cols:
+            self.conn.execute("ALTER TABLE connectors ADD COLUMN browser INTEGER NOT NULL DEFAULT 0")
         cols = {r[1] for r in self.conn.execute("PRAGMA table_info(sessions)").fetchall()}
         if "parent_session" not in cols:
             self.conn.execute("ALTER TABLE sessions ADD COLUMN parent_session TEXT")
@@ -492,12 +516,13 @@ class Store:
         c = {"id": new_id("con"), "name": spec["name"], "kind": spec["kind"], "url": spec.get("url"),
              "command": spec.get("command"), "args": spec.get("args") or [], "env": spec.get("env") or {},
              "headers": spec.get("headers") or {}, "secret": spec.get("secret") or None,
-             "secret_command": spec.get("secret_command") or None, "enabled": 1, "created_at": now_iso()}
+             "secret_command": spec.get("secret_command") or None, "browser": 1 if spec.get("browser") else 0,
+             "enabled": 1, "created_at": now_iso()}
         self._exec(
-            "INSERT INTO connectors (id, name, kind, url, command, args, env, headers, secret, secret_command, enabled, created_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO connectors (id, name, kind, url, command, args, env, headers, secret, secret_command, browser, enabled, created_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (c["id"], c["name"], c["kind"], c["url"], c["command"], json.dumps(c["args"]), json.dumps(c["env"]),
-             json.dumps(c["headers"]), c["secret"], c["secret_command"], 1, c["created_at"]))
+             json.dumps(c["headers"]), c["secret"], c["secret_command"], c["browser"], 1, c["created_at"]))
         return self.get_connector(c["id"])
 
     def get_connector(self, connector_id: str) -> dict | None:
@@ -507,7 +532,7 @@ class Store:
         return [self._connector(r) for r in self._rows("SELECT * FROM connectors ORDER BY created_at")]
 
     def update_connector(self, connector_id: str, fields: dict) -> None:
-        allowed = {"name", "kind", "url", "command", "args", "env", "headers", "secret", "secret_command", "enabled"}
+        allowed = {"name", "kind", "url", "command", "args", "env", "headers", "secret", "secret_command", "browser", "enabled"}
         sets, vals = [], []
         for k, v in fields.items():
             if k in allowed:
@@ -542,6 +567,58 @@ class Store:
             self.conn.execute("DELETE FROM bot_connectors WHERE connector_id=?", (connector_id,))
             self.conn.executemany("INSERT INTO bot_connectors (bot_id, connector_id) VALUES (?,?)",
                                   [(b, connector_id) for b in dict.fromkeys(bot_ids)])
+            self.conn.commit()
+
+    # ---- secrets (names and grants; values are in the Keychain) -----------------
+    @staticmethod
+    def _secret(row: dict | None) -> dict | None:
+        if row:
+            row["domains"] = json.loads(row.get("domains") or "[]")
+        return row
+
+    def create_secret(self, name: str, description: str = "", username: str = "", domains: list[str] | None = None) -> dict:
+        sid, ts = new_id("sec"), now_iso()
+        self._exec("INSERT INTO secrets (id, name, description, username, domains, created_at, updated_at) "
+                   "VALUES (?,?,?,?,?,?,?)", (sid, name, description, username, json.dumps(domains or []), ts, ts))
+        return self.get_secret(sid)
+
+    def get_secret(self, secret_id: str) -> dict | None:
+        return self._secret(self._row("SELECT * FROM secrets WHERE id=?", (secret_id,)))
+
+    def get_secret_by_name(self, name: str) -> dict | None:
+        return self._secret(self._row("SELECT * FROM secrets WHERE name=?", (name,)))
+
+    def list_secrets(self) -> list[dict]:
+        return [self._secret(r) for r in self._rows("SELECT * FROM secrets ORDER BY name")]
+
+    def update_secret(self, secret_id: str, fields: dict) -> None:
+        sets, vals = [], []
+        for k in ("name", "description", "username", "domains"):
+            if k in fields:
+                sets.append(f"{k}=?")
+                vals.append(json.dumps(fields[k]) if k == "domains" else fields[k])
+        sets.append("updated_at=?")
+        vals.append(now_iso())
+        self._exec(f"UPDATE secrets SET {', '.join(sets)} WHERE id=?", (*vals, secret_id))
+
+    def delete_secret(self, secret_id: str) -> None:
+        with self.lock:
+            self.conn.execute("DELETE FROM bot_secrets WHERE secret_id=?", (secret_id,))
+            self.conn.execute("DELETE FROM secrets WHERE id=?", (secret_id,))
+            self.conn.commit()
+
+    def bot_secrets(self, bot_id: str) -> list[dict]:
+        return [self._secret(r) for r in self._rows("SELECT s.* FROM secrets s JOIN bot_secrets bs ON bs.secret_id = s.id "
+                                                    "WHERE bs.bot_id=? ORDER BY s.name", (bot_id,))]
+
+    def secret_bot_ids(self, secret_id: str) -> list[str]:
+        return [r["bot_id"] for r in self._rows("SELECT bot_id FROM bot_secrets WHERE secret_id=?", (secret_id,))]
+
+    def set_secret_bots(self, secret_id: str, bot_ids: list[str]) -> None:
+        with self.lock:
+            self.conn.execute("DELETE FROM bot_secrets WHERE secret_id=?", (secret_id,))
+            self.conn.executemany("INSERT INTO bot_secrets (bot_id, secret_id) VALUES (?,?)",
+                                  [(b, secret_id) for b in dict.fromkeys(bot_ids)])
             self.conn.commit()
 
     # ---- routines ----------------------------------------------------------

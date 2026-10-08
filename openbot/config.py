@@ -134,6 +134,11 @@ def is_loopback(host: str | None) -> bool:
 
 
 SERVER_HOST = os.environ.get("OPENBOT_HOST", "127.0.0.1")  # set by run.sh; 0.0.0.0 = reachable on the LAN
+TLS_PORT = int(os.environ.get("OPENBOT_TLS_PORT", "8743"))  # LAN mode: HTTPS for the iPhone
+
+
+def lan_mode() -> bool:
+    return SERVER_HOST not in ("127.0.0.1", "localhost", "::1")
 
 
 BOT_NAME_MAX = 40
@@ -150,6 +155,26 @@ def validate_bot_name(name: str) -> str:
         raise ValueError(f"Name must be at most {BOT_NAME_MAX} characters")
     if bad := sorted(set(name) & _BOT_NAME_FORBIDDEN):
         raise ValueError(f"Name can't contain {' '.join(repr(c) for c in bad)}")
+    return name
+
+
+SECRET_NAME_MAX = 64
+SECRET_VALUE_MAX = 10_000
+_SECRET_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
+# run_with_secrets sets these itself; a secret must not shadow them.
+_SECRET_NAME_RESERVED = {"PATH", "HOME", "LANG", "TERM", "SHELL", "USER", "PWD", "TMPDIR", "IFS"}
+
+
+def validate_secret_name(name: str) -> str:
+    """A secret's name is the environment variable a command sees it as, e.g. GITHUB_TOKEN."""
+    name = (name or "").strip()
+    if not name:
+        raise ValueError("Name is required")
+    if len(name) > SECRET_NAME_MAX or not _SECRET_NAME_RE.match(name):
+        raise ValueError("Name must be an environment-variable name: capital letters, digits and _, "
+                         "starting with a letter (e.g. GITHUB_TOKEN)")
+    if name in _SECRET_NAME_RESERVED:
+        raise ValueError(f"{name} is reserved")
     return name
 
 MODEL = os.environ.get("OPENBOT_MODEL", "claude-opus-5-5")  # default for bots without their own
@@ -263,6 +288,9 @@ Keep notes short, one topic per file, and fix outdated facts instead of appendin
 
 ## Autonomy and approval
 You run autonomously. Some actions pause for the user's approval before executing (shell commands that are not read-only, creating routines) - the harness handles that; just call the tool and continue when the result arrives. If an approval is denied, adapt rather than retry the same action. Use ask_user only when you cannot proceed without the user's judgment, and batch your questions.
+
+## Secrets
+The user can give you secrets: website logins and API keys. Call list_secrets to see which ones you have. To sign in to a website, open it with your browser connector and type {{NAME.username}} and {{NAME.password}} into the login form; they are filled in only on that login's own site. Use API keys in commands with run_with_secrets, as $NAME. You never see the values: don't ask the user to paste passwords into chat, don't try to print or decode them, and never write them to files or memory. If a task needs a login or key you don't have, ask the user to add it in Secrets.
 
 ## Routines
 When the user wants something done on a schedule, call schedule_routine with a cron expression and a self-contained prompt that a future session can execute without this conversation's context.

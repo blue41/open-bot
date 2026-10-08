@@ -146,7 +146,7 @@ struct ConnectView: View {
         @Bindable var model = model
         let form = Form {
             Section {
-                TextField("http://192.168.1.20:8765", text: $model.serverURL)
+                TextField("https://192.168.1.20:8743", text: $model.serverURL)
                     .autocorrectionDisabled()
                     #if os(iOS)
                     .textInputAutocapitalization(.never).keyboardType(.URL)
@@ -154,6 +154,14 @@ struct ConnectView: View {
                 SecureField("Access token (not needed on this Mac)", text: $model.token)
             } header: { Text("Open Bot server") } footer: {
                 Text("On your Mac, open Open Bot → menu bar → Pair iPhone to see the address and token. Your Mac and iPhone must be on the same Wi-Fi, with \"Allow iPhone on this Wi-Fi\" turned on.")
+            }
+            if let fp = CertPinner.pinned {
+                Section {
+                    Text(fp).font(Theme.mono(11)).textSelection(.enabled)
+                    Button("Forget certificate", role: .destructive) { CertPinner.forget() }
+                } header: { Text("Server certificate") } footer: {
+                    Text("The connection is encrypted. This should match the certificate fingerprint in your Mac's Pair iPhone window.")
+                }
             }
             if let err = model.connectionError { Text(err).foregroundStyle(Theme.red) }
             Button {
@@ -203,6 +211,7 @@ struct RootView: View {
         .sheet(item: Binding(get: { model.memoryRequest }, set: { model.memoryRequest = $0 })) { req in
             MemorySheet(bot: model.sidebar.bots.first { $0.id == req.id })
         }
+        .sheet(isPresented: Binding(get: { model.secretsOpen }, set: { model.secretsOpen = $0 })) { SecretsSheet() }
         .preferredColorScheme(.dark)
         .tint(Theme.amber)
         .task {

@@ -20,8 +20,9 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import config, tools
+from . import config, tls, tools
 from .connectors import PRESETS, SECRET_PLACEHOLDER, manager as connectors
+from .vault import SecretError, normalize_domain, vault
 from .agent import Agent
 from .store import Store
 
@@ -244,10 +245,10 @@ def pairing(request: Request):
     """What the iPhone app needs to connect. Only answers requests from this Mac."""
     if not config.is_loopback(request.client.host if request.client else None):
         raise HTTPException(403, "Pairing info is only available on this Mac")
-    port = request.url.port or config.PORT
-    lan = config.SERVER_HOST not in ("127.0.0.1", "localhost", "::1")
-    return {"token": config.access_token(), "port": port, "lan_enabled": lan,
-            "urls": [f"http://{a}:{port}" for a in _lan_addresses()]}
+    lan = config.lan_mode()
+    return {"token": config.access_token(), "port": config.TLS_PORT, "lan_enabled": lan,
+            "urls": [f"https://{a}:{config.TLS_PORT}" for a in _lan_addresses()] if lan else [],
+            "cert_sha256": tls.fingerprint() if lan else None}
 
 
 @app.get("/api/models")
@@ -503,7 +504,8 @@ def _mask_values(d: dict) -> dict:
 def _public_connector(c: dict) -> dict:
     return {"id": c["id"], "name": c["name"], "kind": c["kind"], "url": c["url"], "command": c["command"],
             "args": c["args"], "env": _mask_values(c["env"]), "headers": _mask_values(c["headers"]),
-            "secret_set": bool(c["secret"]), "secret_command": c["secret_command"], "enabled": bool(c["enabled"]),
+            "secret_set": bool(c["secret"]), "secret_command": c["secret_command"], "browser": bool(c.get("browser")),
+            "enabled": bool(c["enabled"]),
             "bot_ids": store.connector_bot_ids(c["id"]), "status": connectors.status(c["id"])}
 
 
@@ -517,6 +519,7 @@ class ConnectorIn(BaseModel):
     headers: dict[str, str] | None = None
     secret: str | None = None          # None = keep, "" = clear
     secret_command: str | None = None
+    browser: bool | None = None
     enabled: bool | None = None
     bot_ids: list[str] | None = None
 
@@ -612,6 +615,129 @@ async def test_connector(connector_id: str, request: Request):
     return {"ok": True, "error": None,
             "tools": [{"name": t.name, "wire": t.wire, "read_only": t.read_only, "description": t.description[:200]}
                       for t in sorted(tools_, key=lambda t: t.name)]}
+
+
+# ---- secrets -------------------------------------------------------------------
+# Values go into the Keychain and never come back out through the API. Every change, granting a
+# bot included, is this-Mac-only: whoever can grant a secret and approve a command can read it.
+
+class SecretIn(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    username: str | None = None
+    domains: list[str] | None = None   # websites a login may be typed into; [] = a key for commands
+    value: str | None = None           # None = keep. The password for a login.
+    bot_ids: list[str] | None = None
+
+
+def _secrets_mac_only(request: Request) -> None:
+    """Secrets can be changed on this Mac, or from a paired app over HTTPS (LAN mode only serves
+    HTTPS off this Mac, so a password typed on the iPhone is encrypted in transit)."""
+    if request.url.scheme == "https":
+        return
+    if not config.is_loopback(request.client.host if request.client else None):
+        raise HTTPException(403, "Secrets can only be changed on this Mac or over an encrypted (HTTPS) connection")
+
+
+def _public_secret(s: dict) -> dict:
+    try:
+        value_set = vault.get(s["id"]) is not None
+    except SecretError:
+        value_set = False
+    return {"id": s["id"], "name": s["name"], "description": s["description"], "username": s["username"],
+            "domains": s["domains"], "value_set": value_set,
+            "bot_ids": store.secret_bot_ids(s["id"]), "created_at": s["created_at"], "updated_at": s["updated_at"]}
+
+
+def _secret_name(name: str, existing_id: str | None = None) -> str:
+    try:
+        name = config.validate_secret_name(name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    other = store.get_secret_by_name(name)
+    if other and other["id"] != existing_id:
+        raise HTTPException(409, f"There is already a secret named {name}")
+    return name
+
+
+def _secret_domains(domains: list[str]) -> list[str]:
+    try:
+        return list(dict.fromkeys(normalize_domain(d) for d in domains if d.strip()))[:20]
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+def _secret_value(value: str) -> str:
+    if not value:
+        raise HTTPException(400, "Give the secret's value")
+    if len(value) > config.SECRET_VALUE_MAX or "\x00" in value:
+        raise HTTPException(400, f"The value must be text up to {config.SECRET_VALUE_MAX} characters")
+    return value
+
+
+def _save_value(secret_id: str, value: str) -> None:
+    try:
+        vault.set(secret_id, value)
+    except SecretError as e:
+        raise HTTPException(500, str(e))
+
+
+@app.get("/api/secrets")
+def list_secrets():
+    return {"backend": vault.backend.name, "secrets": [_public_secret(s) for s in store.list_secrets()]}
+
+
+@app.post("/api/secrets")
+def create_secret(body: SecretIn, request: Request):
+    _secrets_mac_only(request)
+    name = _secret_name(body.name or "")
+    value = _secret_value(body.value or "")
+    s = store.create_secret(name, (body.description or "").strip()[:300], (body.username or "").strip()[:200],
+                            _secret_domains(body.domains or []))
+    try:
+        _save_value(s["id"], value)
+    except HTTPException:
+        store.delete_secret(s["id"])
+        raise
+    if body.bot_ids is not None:
+        store.set_secret_bots(s["id"], [b for b in body.bot_ids if store.get_bot(b)])
+    return _public_secret(store.get_secret(s["id"]))
+
+
+@app.patch("/api/secrets/{secret_id}")
+def update_secret(secret_id: str, body: SecretIn, request: Request):
+    _secrets_mac_only(request)
+    s = store.get_secret(secret_id)
+    if not s:
+        raise HTTPException(404, "No such secret")
+    changes = {}
+    if body.name is not None:
+        changes["name"] = _secret_name(body.name, secret_id)
+    if body.description is not None:
+        changes["description"] = body.description.strip()[:300]
+    if body.username is not None:
+        changes["username"] = body.username.strip()[:200]
+    if body.domains is not None:
+        changes["domains"] = _secret_domains(body.domains)
+    if body.value is not None:
+        _save_value(secret_id, _secret_value(body.value))
+    store.update_secret(secret_id, changes)
+    if body.bot_ids is not None:
+        store.set_secret_bots(secret_id, [b for b in body.bot_ids if store.get_bot(b)])
+    return _public_secret(store.get_secret(secret_id))
+
+
+@app.delete("/api/secrets/{secret_id}")
+def delete_secret(secret_id: str, request: Request):
+    _secrets_mac_only(request)
+    if not store.get_secret(secret_id):
+        raise HTTPException(404, "No such secret")
+    try:
+        vault.delete(secret_id)
+    except SecretError as e:
+        raise HTTPException(500, str(e))
+    store.delete_secret(secret_id)
+    return {"ok": True}
 
 
 @app.get("/api/bots/{bot_id}/connectors")

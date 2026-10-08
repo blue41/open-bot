@@ -10,7 +10,7 @@
     {
       "name": "openbot-ui-check",
       "runtimeExecutable": "env",
-      "runtimeArgs": ["-u", "ANTHROPIC_API_KEY", "-u", "ANTHROPIC_AUTH_TOKEN", "OPENBOT_NO_DOTENV=1",
+      "runtimeArgs": ["-u", "ANTHROPIC_API_KEY", "-u", "ANTHROPIC_AUTH_TOKEN", "OPENBOT_NO_DOTENV=1", "OPENBOT_SECRETS_BACKEND=memory",
                       "OPENBOT_DATA=/tmp/openbot-ui-check",
                       ".venv/bin/uvicorn", "openbot.server:app", "--host", "127.0.0.1", "--port", "8766"],
       "port": 8766

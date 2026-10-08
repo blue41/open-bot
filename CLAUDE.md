@@ -150,6 +150,38 @@ Credentials come from `.env` (API key or Claude Code OAuth token, see Auth below
   Approval comes from the server's `readOnlyHint` (read-only runs; else gated unless Auto).
   Creating/editing/testing/deleting a connector is loopback-only; secrets are never returned.
 
+- **Secrets** (`vault.py`): named API keys/passwords bots *use* but never *see*. SQLite holds
+  name (= env var name, `config.validate_secret_name`), description and grants (`bot_secrets`);
+  the value is in the macOS Keychain (service per data dir, account = secret id), written and
+  read only via `/usr/bin/security` (`-i` on stdin so the value is never on argv; stored as
+  `b64:` because `-w` hex-encodes non-ASCII). `OPENBOT_SECRETS_BACKEND=memory` for tests (set in
+  `tests/conftest.py`) and `openbot-ui-check`. Bots get `list_secrets` and `run_with_secrets`
+  (bash with the named secrets in env), which is **always gated, even on Auto**; plain `bash`
+  never gets secrets (`env`/`printenv` are auto-run). `Agent._execute` scrubs every secret value
+  (≥4 chars) from **every** tool result before it is staged, since transcripts are append-only;
+  encoded copies (base64 etc.) aren't caught, which is why the command needs approval. All
+  `/api/secrets` writes, grants included, need loopback **or HTTPS** (the iPhone); values are
+  never returned. The Keychain service name hashes `DATA_DIR`, so moving the data dir orphans
+  the stored values.
+- **Website logins** = a secret with `domains` (+ `username`, shown to bots; the value is the
+  password). Bots sign in through a **browser connector** (`connectors.browser=1`, preset
+  "Web browser" = Playwright MCP with `--user-data-dir ${BOT_DIR}/browser`). Browser connectors
+  are **per bot** (`conn_key`/`for_bot`): one connection and profile per bot, so cookies never
+  cross grants. The bot types `{{NAME.password}}` / `{{NAME.username}}`; `Agent._call_connector`
+  allows placeholders only in `browser_type.text` and `browser_fill_form.fields[].value`, asks
+  the browser for `location.href` (its own `browser_evaluate` call, never a URL remembered from
+  earlier results), checks `host_matches` (domain or subdomain), and only then fills the value
+  into the outgoing call; the stored tool_use keeps the placeholder. After each browser result a
+  one-line hint names a saved login for the current site. Playwright prints `- Page URL` only
+  when the page changed, so the check reads the `### Result` value first.
+- **HTTPS (LAN mode)**: `run.sh` starts `python -m openbot.serve` (not the uvicorn CLI): HTTP on
+  127.0.0.1:PORT always, plus HTTPS on HOST:`OPENBOT_TLS_PORT` (8743) when HOST isn't loopback.
+  Nothing on the network is plain HTTP. Two `uvicorn.Server`s, one app; only the first runs the
+  lifespan; signals are handled in `serve.main`. Self-signed EC cert in `data/tls/`
+  (`tls.ensure_cert`, 825 days); `/api/pairing` returns the https URLs and `cert_sha256`. The apps
+  pin it (`CertPinner`: trust on first connect, Keychain, "Forget certificate" in Connection).
+  Connectors stay loopback-only even over HTTPS (they configure commands the server runs).
+
 ## Roadmap (not built)
 
 Docker sandbox for bash; routine learning from a recorded transcript; editing a bot's role
@@ -186,12 +218,15 @@ mode. No App Sandbox on macOS (the app runs `run.sh`).
   display folding: `Core/Transcript.swift` mirrors the web UI's `buildItems`. Message content and
   tool inputs decode as `JSONValue` (never per-block structs) so new block types can't crash it.
   Models use explicit CodingKeys (no snake_case strategy: it would rewrite keys inside payloads).
+- **Secrets**: `SecretsSheet` ("Logins & keys", sidebar + menu, `openbot://secrets`); values are
+  write-only `SecureField`s.
 - **Auth.** `TokenGate` middleware: loopback is exempt; anything else needs
   `Authorization: Bearer <token>` (`config.access_token()`, from `OPENBOT_TOKEN` or the generated
   owner-only `data/access_token`). `GET /api/pairing` answers loopback only. The token is never
   put in a URL, including the SSE stream (`URLSession.bytes` sets the header). A reverse proxy or
   tunnel on the same machine would make all traffic look like loopback.
-- **LAN mode** = `OPENBOT_HOST=0.0.0.0 ./run.sh start`; default stays 127.0.0.1. The Mac app's
+- **LAN mode** = `OPENBOT_HOST=0.0.0.0 ./run.sh start` (adds the HTTPS listener); default stays
+  127.0.0.1. The iPhone refuses a non-loopback `http://` address. The Mac app's
   "Allow iPhone on this Wi-Fi" toggle sets it and restarts.
 - **Mac**: `MenuBarExtra` (status, start/stop/restart via `ServerController` → `run.sh` with an
   explicit PATH incl. /usr/sbin for lsof, needs-you list, Pair iPhone), local notifications when

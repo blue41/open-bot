@@ -96,6 +96,13 @@ struct PairingView: View {
                     if p.urls.isEmpty { Text("Couldn't find this Mac's Wi-Fi address.").foregroundStyle(.secondary) }
                     copyRow("Access token", p.token, secret: true)
                 }
+                if let fp = p.certSha256 {
+                    Section {
+                        Text(fp).font(Theme.mono(11)).textSelection(.enabled)
+                    } header: { Text("3. Check the certificate") } footer: {
+                        Text("The iPhone talks to this Mac over HTTPS. After connecting, it shows this fingerprint under Settings → Server certificate; it should be identical.")
+                    }
+                }
                 Section {
                     Text("Keep the token private: anyone on your Wi-Fi with it can control your bots. To change it, delete data/access_token in the project folder and restart the server.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -105,7 +112,7 @@ struct PairingView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 400)
+        .frame(width: 480, height: 480)
         .task { pairing = await model.pairing() }
     }
 
