@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from . import config, tls, tools
+from .browser_host import host as browser_host, screencast
 from .connectors import PRESETS, SECRET_PLACEHOLDER, manager as connectors
 from .vault import SecretError, normalize_domain, vault
 from .agent import Agent
@@ -122,6 +123,7 @@ async def lifespan(app: FastAPI):
     task = asyncio.create_task(scheduler_loop())
     yield
     task.cancel()
+    browser_host.stop_all()
 
 
 app = FastAPI(title="Open Bot", lifespan=lifespan)
@@ -310,6 +312,45 @@ async def events(channel: str):
                     yield ": keepalive\n\n"
         finally:
             subscribers.get(channel, set()).discard(q)
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ---- live browser view ------------------------------------------------------------
+def _bot_browser(bot_id: str) -> str | None:
+    """The DevTools endpoint of the bot's headless Chrome, if it's running."""
+    return browser_host.endpoint(config.DATA_DIR / "bots" / bot_id / "browser")
+
+
+@app.get("/api/bots/{bot_id}/browser")
+def bot_browser(bot_id: str):
+    _bot_or_404(bot_id)
+    return {"running": _bot_browser(bot_id) is not None}
+
+
+@app.get("/api/bots/{bot_id}/browser/stream")
+async def bot_browser_stream(bot_id: str):
+    """SSE: the bot's browser as JPEG frames ({"url","title","jpeg"}), plus {"state": ...} notes.
+    Waits for the browser to start if the bot hasn't opened it yet. View-only."""
+    _bot_or_404(bot_id)
+
+    async def gen():
+        stop = asyncio.Event()
+        try:
+            yield "event: hello\ndata: {}\n\n"
+            while True:
+                endpoint = _bot_browser(bot_id)
+                if not endpoint:
+                    yield f"data: {json.dumps({'state': 'closed'})}\n\n"
+                    await asyncio.sleep(2)
+                    continue
+                yield f"data: {json.dumps({'state': 'open'})}\n\n"
+                async for frame in screencast(endpoint, stop):
+                    yield f"data: {json.dumps(frame)}\n\n"
+                await asyncio.sleep(1)  # browser went away; look again
+        finally:
+            stop.set()
 
     return StreamingResponse(gen(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

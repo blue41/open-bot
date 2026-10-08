@@ -74,6 +74,7 @@
   /* ---------- buttons ---------- */
   .btn { border: 1px solid var(--line3); background: none; border-radius: 7px; padding: 5px 11px; font-size: 12.5px; color: var(--text2); }
   .btn:hover:not(:disabled) { background: var(--s3); }
+  .btn.on { background: var(--s4); border-color: rgba(255,255,255,.22); color: var(--text); }
   .btn.primary { background: var(--text); color: #141312; border-color: var(--text); font-weight: 600; }
   .btn.primary:hover:not(:disabled) { background: #fff; }
   .btn.danger { color: var(--red); border-color: color-mix(in oklch, var(--red) 50%, transparent); }
@@ -221,8 +222,23 @@
   .presets .pn { font-weight: 600; font-size: 13px; color: var(--text); } .presets .pd { font-size: 11.5px; color: var(--muted2); line-height: 1.4; }
   @media (max-width: 760px) { .mbody { grid-template-columns: 1fr; grid-template-rows: 140px minmax(0,1fr); } .mlist { border-right: 0; border-bottom: 1px solid var(--line); } }
 
+  /* ---------- live browser panel ---------- */
+  body.with-browser { grid-template-columns: 268px minmax(0, 1fr) minmax(360px, 42vw); }
+  #browser-panel { display: none; border-left: 1px solid var(--line); background: var(--s1); flex-direction: column; min-width: 0; min-height: 0; }
+  body.with-browser #browser-panel { display: flex; }
+  #browser-panel .bhead { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  #browser-panel .bhead .t { font-weight: 600; font-size: 13.5px; }
+  #browser-panel .bhead .live { font: 500 10px var(--mono); color: var(--dim2); letter-spacing: .04em; }
+  #browser-panel .bhead .live.on { color: var(--green); }
+  #browser-panel .bhead .close { margin-left: auto; }
+  #browser-panel .burl { margin: 12px 16px 0; padding: 6px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line2); font: 12px var(--mono); color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #browser-panel .bview { flex: 1; min-height: 0; padding: 12px 16px 16px; display: flex; align-items: flex-start; justify-content: center; }
+  #browser-panel img { max-width: 100%; max-height: 100%; border-radius: 8px; border: 1px solid var(--line2); background: #fff; }
+  #browser-panel .bempty { margin: auto; text-align: center; color: var(--muted2); font-size: 13px; max-width: 280px; line-height: 1.5; }
+  @media (max-width: 1100px) { body.with-browser { grid-template-columns: 268px minmax(0, 1fr) 360px; } }
   @media (max-width: 760px) {
     body { grid-template-columns: 210px minmax(0, 1fr); }
+    body.with-browser { grid-template-columns: 0 minmax(0, 1fr) minmax(0, 1fr); }
     header { flex-wrap: wrap; padding: 14px 16px; }
     .hright { margin-left: 0; width: 100%; }
     #transcript, .meta { padding: 0 16px; }
@@ -271,6 +287,7 @@
     </div>
   </div>
 </main>
+<section id="browser-panel" aria-label="Live browser"></section>
 <div class="overlay" id="memory" hidden></div>
 <div class="overlay" id="connectors" hidden></div>
 <div class="overlay" id="secrets" hidden></div>
@@ -401,6 +418,8 @@ async function open(kind, id) {
   if (es) { es.close(); es = null; }
   live = {}; ui.queued = []; ui.act = {}; ui.notices = [];
   view = { kind, id };
+  if (br.botId && !(kind === "bot" && id === br.botId)) closeBrowser();
+  br.dismissed = false;
   try { localStorage.setItem("openbot:view", `${kind}:${id}`); } catch {}
   $("#meta").textContent = "";
   es = new EventSource(`/api/events?channel=${encodeURIComponent(`${kind}:${id}`)}`);
@@ -576,10 +595,11 @@ function renderBotView() {
     <div class="who"><span class="nm">${esc(b.name)}${b.is_main ? ' <span class="tag">MAIN</span>' : ""}<button class="iconbtn" id="editbot" title="Rename or change role">✎</button>
       <span class="status"><span class="dot ${view.status === "running" ? "pulse" : ""}" style="background:${view.status === "running" ? GREEN : view.status.startsWith("awaiting") ? AMBER : view.status === "error" ? "var(--red)" : GREY}"></span>${esc(STATUS_TEXT[view.status] || view.status)}</span></span>
       <span class="role">${esc(b.role || "")}</span></div>
-    <div class="hright"><button class="btn sm" id="openmemory" title="What ${esc(b.name)} remembers, and team memory">Memory</button>${b.is_main ? "" : '<button class="btn sm" id="makemain" title="Lead its groups and get unaddressed group messages">Make main</button>'}
+    <div class="hright"><button class="btn sm ${br.botId === b.id ? "on" : ""}" id="openbrowser" title="Watch ${esc(b.name)}'s web browser live">Browser</button><button class="btn sm" id="openmemory" title="What ${esc(b.name)} remembers, and team memory">Memory</button>${b.is_main ? "" : '<button class="btn sm" id="makemain" title="Lead its groups and get unaddressed group messages">Make main</button>'}
       <span class="label">Autonomy</span><div class="seg">${AUTONOMY.map(([v, l, t]) => `<button data-auto="${v}" title="${esc(t)}" class="${v === b.autonomy ? "on" : ""}">${l}</button>`).join("")}</div></div>`;
   $("#editbot").onclick = () => editBot(b);
   $("#openmemory").onclick = () => openMemory(b.id);
+  $("#openbrowser").onclick = () => br.botId === b.id ? closeBrowser(true) : openBrowser(b.id);
   if ($("#makemain")) $("#makemain").onclick = async () => { await api(`/api/bots/${b.id}`, { method: "PATCH", body: JSON.stringify({ is_main: true }) }); await reloadBot(); };
   document.querySelectorAll("[data-auto]").forEach((x) => x.onclick = () => setAutonomy(x.dataset.auto));
   renderRoutines();
@@ -742,7 +762,7 @@ function onEvent(ev) {
 function onDmEvent(ev) {
   const name = view.bot.name;
   switch (ev.type) {
-    case "text_delta": case "thinking_delta": case "tool_start": patchLive("dm", name, ev); break;
+    case "text_delta": case "thinking_delta": case "tool_start": patchLive("dm", name, ev); maybeShowBrowser(ev, view.id); break;
     case "queued": ui.queued.push(ev.text); render(true); break;
     case "message": {
       const m = ev.message;
@@ -784,7 +804,7 @@ function onGroupEvent(ev) {
     case "group_message":
       if (ev.entry.bot_id) delete live[ev.entry.bot_id];
       view.log.push(ev.entry); render(true); break;
-    case "text_delta": case "thinking_delta": case "tool_start": patchLive(ev.bot_id, ev.bot, ev); break;
+    case "text_delta": case "thinking_delta": case "tool_start": patchLive(ev.bot_id, ev.bot, ev); maybeShowBrowser(ev, ev.bot_id); break;
     case "status": {
       const m = view.members.find((x) => x.id === ev.bot_id); if (m) m.status = ev.status;
       if (ev.status !== "running") delete live[ev.bot_id];
@@ -795,6 +815,58 @@ function onGroupEvent(ev) {
     case "usage": $("#meta").textContent = `${ev.bot} (${modelLabel(ev.model)}) · in ${ev.input_tokens} · cache read ${ev.cache_read_input_tokens} · out ${ev.output_tokens}`; break;
     case "error": delete live[ev.bot_id]; render(); sys(`${ev.bot}: ${ev.message}`, true); break;
   }
+}
+
+// ---------- live browser panel ----------
+// Watches a bot's headless Chrome (view-only). Frames arrive over SSE as JPEGs, only when the
+// page changes. Opens on its own when the bot starts using its browser, unless you closed it.
+const br = { botId: null, es: null, dismissed: false, url: "", title: "", img: null, state: "connecting" };
+function openBrowser(botId) {
+  if (br.botId === botId && br.es) return;
+  closeBrowser();
+  Object.assign(br, { botId, url: "", title: "", img: null, state: "connecting" });
+  document.body.classList.add("with-browser");
+  renderBrowser();
+  br.es = new EventSource(`/api/bots/${botId}/browser/stream`);
+  br.es.onmessage = (e) => {
+    const f = JSON.parse(e.data);
+    if (f.state) br.state = f.state;
+    if (f.url !== undefined) { br.url = f.url; br.title = f.title; br.state = "open"; }
+    if (f.jpeg) br.img = f.jpeg;
+    renderBrowser();
+  };
+  if (view && view.kind === "bot") render();
+}
+function closeBrowser(byUser = false) {
+  if (br.es) br.es.close();
+  const was = br.botId;
+  Object.assign(br, { botId: null, es: null, img: null });
+  if (byUser) br.dismissed = true;
+  document.body.classList.remove("with-browser");
+  if (was && view && view.kind === "bot") render();
+}
+function maybeShowBrowser(ev, botId) {
+  if (ev.type === "tool_start" && /(^|__)browser_/.test(ev.name || "") && !br.dismissed && br.botId !== botId) openBrowser(botId);
+}
+function renderBrowser() {
+  const bot = side.bots.find((b) => b.id === br.botId);
+  if (!bot) return;
+  const live = br.state === "open";
+  const imgEl = document.querySelector("#browser-panel img");
+  // Swap only the frame when the panel is already drawn, so the image doesn't flicker.
+  if (imgEl && br.img && document.querySelector("#browser-panel").dataset.bot === br.botId) {
+    imgEl.src = `data:image/jpeg;base64,${br.img}`;
+    $("#browser-panel .burl").textContent = br.url || "about:blank";
+    $("#browser-panel .burl").title = br.title || "";
+    $("#browser-panel .live").className = `live ${live ? "on" : ""}`;
+    return;
+  }
+  $("#browser-panel").dataset.bot = br.botId;
+  $("#browser-panel").innerHTML = `<div class="bhead">${tile(bot.name, 22, 6, 9)}<span class="t">${esc(bot.name)}'s browser</span>
+      <span class="live ${live ? "on" : ""}">● LIVE</span><button class="btn sm close" id="browser-close">Close</button></div>
+    ${br.img ? `<div class="burl" title="${esc(br.title)}">${esc(br.url || "about:blank")}</div><div class="bview"><img alt="${esc(bot.name)}'s browser" src="data:image/jpeg;base64,${br.img}"></div>`
+             : `<div class="bempty">${br.state === "closed" ? `${esc(bot.name)} hasn't opened its browser yet. It will show here as soon as it does.<br><br>Bots get a browser from the <b>Browser</b> connector.` : "Connecting…"}</div>`}`;
+  $("#browser-close").onclick = () => closeBrowser(true);
 }
 
 // ---------- composer ----------
