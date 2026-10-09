@@ -128,6 +128,44 @@ def _kill_leftover(profile: Path) -> None:
     lock.unlink(missing_ok=True)
 
 
+def find_own_chrome(bot_dir: Path) -> str | None:
+    """A Chrome the bot started itself (e.g. from bash, for a script that drives it over
+    DevTools): any running Chrome with remote debugging on whose --user-data-dir is inside the
+    bot's folder. Returns its endpoint so the live panel can show it too."""
+    import re
+    root = str(Path(bot_dir).resolve())
+    try:
+        ps = subprocess.run(["ps", "-axww", "-o", "command="], capture_output=True, text=True, timeout=5).stdout
+    except Exception:  # noqa: BLE001
+        return None
+    for line in ps.splitlines():
+        if "--type=" in line or "--remote-debugging-port=" not in line:
+            continue  # skip helper processes; only browsers with DevTools on
+        prof = re.search(r"--user-data-dir=(\S+)", line)
+        port = re.search(r"--remote-debugging-port=(\d+)", line)
+        if not (prof and port):
+            continue
+        try:
+            inside = Path(prof.group(1)).resolve().is_relative_to(root)
+        except OSError:
+            continue
+        if not inside:
+            continue
+        n = port.group(1)
+        if n == "0":  # Chrome picked the port; it's written in the profile
+            try:
+                n = (Path(prof.group(1)) / "DevToolsActivePort").read_text().split("\n", 1)[0].strip()
+            except OSError:
+                continue
+        endpoint = f"http://127.0.0.1:{n}"
+        try:
+            with urllib.request.urlopen(f"{endpoint}/json/version", timeout=1):
+                return endpoint
+        except Exception:  # noqa: BLE001 - not answering; keep looking
+            continue
+    return None
+
+
 def page_targets(endpoint: str) -> list[dict]:
     with urllib.request.urlopen(f"{endpoint}/json/list", timeout=3) as r:
         return [t for t in json.load(r) if t.get("type") == "page" and t.get("webSocketDebuggerUrl")]
