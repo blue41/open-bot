@@ -14,3 +14,4 @@ DerivedData/
 design/uploads/
 # Playwright MCP output if a browser connector runs without --output-dir
 .playwright-mcp/
+build/
