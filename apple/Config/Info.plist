@@ -2,7 +2,6 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Merged into the generated Info.plist. The server is plain HTTP on your Mac / your Wi-Fi. -->
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -19,5 +18,7 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Open Bot connects to the Open Bot server running on your Mac over your Wi-Fi.</string>
 </dict>
 </plist>

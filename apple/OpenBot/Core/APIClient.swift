@@ -70,9 +70,11 @@ final class APIClient: @unchecked Sendable {
         return c.url!
     }
 
-    private func request(_ method: String, _ path: String, body: [String: Any]? = nil, query: [String: String] = [:]) -> URLRequest {
+    private func request(_ method: String, _ path: String, body: [String: Any]? = nil, query: [String: String] = [:],
+                         timeout: TimeInterval? = nil) -> URLRequest {
         var r = URLRequest(url: url(path, query: query))
         r.httpMethod = method
+        if let timeout { r.timeoutInterval = timeout }
         if let token { r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let body {
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -81,9 +83,10 @@ final class APIClient: @unchecked Sendable {
         return r
     }
 
-    func call<T: Decodable>(_ method: String = "GET", _ path: String, body: [String: Any]? = nil, query: [String: String] = [:], as type: T.Type = T.self) async throws -> T {
+    func call<T: Decodable>(_ method: String = "GET", _ path: String, body: [String: Any]? = nil, query: [String: String] = [:],
+                            timeout: TimeInterval? = nil, as type: T.Type = T.self) async throws -> T {
         let data: Data, resp: URLResponse
-        do { (data, resp) = try await session.data(for: request(method, path, body: body, query: query)) }
+        do { (data, resp) = try await session.data(for: request(method, path, body: body, query: query, timeout: timeout)) }
         catch { throw pinError(error) }
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
