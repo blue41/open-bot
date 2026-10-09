@@ -7,7 +7,7 @@ struct UserBubble: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
             Text("YOU · \(queued ? "QUEUED" : Clock.short(at))").font(Theme.mono(10.5)).foregroundStyle(Theme.dim2)
-            Text(text).font(.system(size: 15)).foregroundStyle(Theme.text).textSelection(.enabled)
+            Text(text).font(Theme.ui(15)).foregroundStyle(Theme.text).textSelection(.enabled)
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(Theme.s5, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.05)))
@@ -24,7 +24,7 @@ struct ReplyHeader: View {
     var body: some View {
         HStack(spacing: 8) {
             Tile(name: name, size: 20, radius: 5, font: 8.5)
-            Text(name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+            Text(name).font(Theme.ui(13, .semibold)).foregroundStyle(Theme.text)
             Text(trailing).font(Theme.mono(10.5)).foregroundStyle(Theme.dim2)
         }
     }
@@ -38,7 +38,7 @@ struct PeerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ReplyHeader(name: from, trailing: "to \(to) · \(Clock.short(at))")
-            Text(markdown(text)).font(.system(size: 14.5)).foregroundStyle(Theme.text2).textSelection(.enabled)
+            Text(markdown(text)).font(Theme.ui(14.5)).foregroundStyle(Theme.text2).textSelection(.enabled)
                 .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.s2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.line2))
@@ -51,7 +51,7 @@ struct DividerRow<Label: View>: View {
     var body: some View {
         HStack(spacing: 10) {
             Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1)
-            label.font(.system(size: 12)).foregroundStyle(Theme.muted2).fixedSize()
+            label.font(Theme.ui(12)).foregroundStyle(Theme.muted2).fixedSize()
             Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1)
         }
     }
@@ -75,25 +75,25 @@ struct ReplyView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ReplyHeader(name: name, trailing: Clock.short(reply.endAt))
-            ForEach(reply.notes, id: \.self) { Text($0).font(.system(size: 12)).foregroundStyle(Theme.dim) }
+            ForEach(reply.notes, id: \.self) { Text($0).font(Theme.ui(12)).foregroundStyle(Theme.dim) }
             let thinking = reply.thinking.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
             if !thinking.isEmpty {
                 Button { showThinking.toggle() } label: {
-                    Text("◇ \(showThinking ? "Hide" : "Show") reasoning").font(.system(size: 12)).foregroundStyle(Theme.muted2)
+                    Text("◇ \(showThinking ? "Hide" : "Show") reasoning").font(Theme.ui(12)).foregroundStyle(Theme.muted2)
                 }.buttonStyle(.plain)
                 if showThinking {
-                    Text(thinking).font(.system(size: 13.5)).foregroundStyle(Theme.muted2).textSelection(.enabled)
+                    Text(thinking).font(Theme.ui(13.5)).foregroundStyle(Theme.muted2).textSelection(.enabled)
                         .padding(.leading, 14).overlay(alignment: .leading) { Rectangle().fill(Theme.line3).frame(width: 1) }
                 }
             }
             if !reply.steps.isEmpty { steps }
             ForEach(reply.handoffs, id: \.self) { h in
-                Text("↳ \(h)").font(.system(size: 12)).foregroundStyle(Theme.muted)
+                Text("↳ \(h)").font(Theme.ui(12)).foregroundStyle(Theme.muted)
                     .padding(.horizontal, 10).padding(.vertical, 3)
                     .overlay(Capsule().stroke(Theme.line2))
             }
             if !reply.texts.isEmpty {
-                Text(markdown(reply.texts.joined(separator: "\n\n"))).font(.system(size: 15.5)).lineSpacing(3)
+                Text(markdown(reply.texts.joined(separator: "\n\n"))).font(Theme.ui(15.5)).lineSpacing(3)
                     .foregroundStyle(Theme.text2).textSelection(.enabled)
             }
         }
@@ -118,7 +118,7 @@ struct ReplyView: View {
                     Spacer()
                     Text(showSteps ? "hide" : "details").font(Theme.mono(10.5)).foregroundStyle(Theme.dim2)
                 }
-                .font(.system(size: 12.5)).padding(.horizontal, 12).padding(.vertical, 8).contentShape(Rectangle())
+                .font(Theme.ui(12.5)).padding(.horizontal, 12).padding(.vertical, 8).contentShape(Rectangle())
             }.buttonStyle(.plain)
             if showSteps {
                 Rectangle().fill(Theme.line).frame(height: 1)
@@ -151,17 +151,17 @@ struct LiveReplyView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Tile(name: live.name, size: 20, radius: 5, font: 8.5)
-                Text(live.name).font(.system(size: 13, weight: .semibold))
-                Text("working…").font(.system(size: 11.5)).foregroundStyle(Theme.green)
+                Text(live.name).font(Theme.ui(13, .semibold))
+                Text("working…").font(Theme.ui(11.5)).foregroundStyle(Theme.green)
             }
             if !live.thought.isEmpty {
-                Text(live.thought).font(.system(size: 13.5)).foregroundStyle(Theme.muted2).padding(.leading, 14)
+                Text(live.thought).font(Theme.ui(13.5)).foregroundStyle(Theme.muted2).padding(.leading, 14)
                     .overlay(alignment: .leading) { Rectangle().fill(Theme.line3).frame(width: 1) }
             }
             ForEach(Array(live.tools.enumerated()), id: \.offset) { _, t in
                 Text("⚙ \(t)…").font(Theme.mono(12)).foregroundStyle(Theme.muted2)
             }
-            if !live.text.isEmpty { Text(markdown(live.text)).font(.system(size: 15.5)).foregroundStyle(Theme.text2) }
+            if !live.text.isEmpty { Text(markdown(live.text)).font(Theme.ui(15.5)).foregroundStyle(Theme.text2) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -177,14 +177,14 @@ struct ApprovalCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if p.kind == "question" {
-                Text("\(who) has a question").font(.system(size: 12)).foregroundStyle(Theme.amber)
+                Text("\(who) has a question").font(Theme.ui(12)).foregroundStyle(Theme.amber)
                 Text(p.reason).foregroundStyle(Theme.text)
                 HStack {
                     TextField("Your answer", text: $answer).textFieldStyle(.roundedBorder).onSubmit(submit)
                     Button("Answer", action: submit).buttonStyle(.borderedProminent).disabled(busy || answer.isEmpty)
                 }
             } else {
-                Text("\(who) wants to run \(p.toolName) · \(p.reason)").font(.system(size: 12)).foregroundStyle(Theme.amber)
+                Text("\(who) wants to run \(p.toolName) · \(p.reason)").font(Theme.ui(12)).foregroundStyle(Theme.amber)
                 Text(p.toolName == "bash" ? (p.toolInput["command"]?.string ?? "") : p.toolInput.compact)
                     .font(Theme.mono(12.5)).foregroundStyle(Theme.text2).textSelection(.enabled)
                 HStack(spacing: 8) {
@@ -210,7 +210,7 @@ struct ApprovalCard: View {
 struct NoticeRow: View {
     let notice: Notice
     var body: some View {
-        Text(notice.text).font(.system(size: 12)).foregroundStyle(notice.error ? Theme.red : Theme.dim)
+        Text(notice.text).font(Theme.ui(12)).foregroundStyle(notice.error ? Theme.red : Theme.dim)
             .multilineTextAlignment(.center).frame(maxWidth: .infinity)
     }
 }

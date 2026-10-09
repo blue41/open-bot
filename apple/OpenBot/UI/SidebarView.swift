@@ -19,13 +19,13 @@ struct SidebarView: View {
                 ForEach(model.specialists) { b in
                     BotRow(bot: b, catalog: model.catalog).tag(Selection.bot(b.id)).listRowBackground(Color.clear)
                 }
-                if model.specialists.isEmpty { Text("No specialists yet. Add one with +.").font(.system(size: 12)).foregroundStyle(Theme.dim).listRowBackground(Color.clear) }
+                if model.specialists.isEmpty { Text("No specialists yet. Add one with +.").font(Theme.ui(12)).foregroundStyle(Theme.dim).listRowBackground(Color.clear) }
             } header: { SectionLabel(text: "Specialists") }
             Section {
                 ForEach(model.sidebar.groups) { g in
                     GroupRow(group: g).tag(Selection.group(g.id)).listRowBackground(Color.clear)
                 }
-                if model.sidebar.groups.isEmpty { Text("No group chats yet.").font(.system(size: 12)).foregroundStyle(Theme.dim).listRowBackground(Color.clear) }
+                if model.sidebar.groups.isEmpty { Text("No group chats yet.").font(Theme.ui(12)).foregroundStyle(Theme.dim).listRowBackground(Color.clear) }
             } header: { SectionLabel(text: "Groups") }
         }
         .scrollContentBackground(.hidden)
@@ -97,16 +97,16 @@ struct MainBotCard: View {
             HStack(spacing: 10) {
                 Tile(name: bot.name, size: 34, radius: 8, font: 12)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(bot.name).font(.system(size: 14.5, weight: .semibold)).foregroundStyle(Theme.text)
+                    Text(bot.name).font(Theme.ui(14.5, .semibold)).foregroundStyle(Theme.text)
                     Text("Main · routes to specialists" + (bot.model.map { " · " + catalog.label($0) } ?? ""))
-                        .font(.system(size: 11.5)).foregroundStyle(Theme.muted2).lineLimit(1)
+                        .font(Theme.ui(11.5)).foregroundStyle(Theme.muted2).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if let p = bot.pending, p > 0 { CountBadge(n: p) }
             }
             HStack(spacing: 7) {
                 StatusDot(color: color, pulsing: pulse)
-                Text(bot.last?.isEmpty == false ? bot.last! : st).font(.system(size: 12.5)).foregroundStyle(Theme.text2).lineLimit(1)
+                Text(bot.last?.isEmpty == false ? bot.last! : st).font(Theme.ui(12.5)).foregroundStyle(Theme.text2).lineLimit(1)
             }
         }
         .padding(14)
@@ -123,13 +123,13 @@ struct BotRow: View {
             Tile(name: bot.name)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
-                    Text(bot.name).font(.system(size: 13.5)).foregroundStyle(Theme.text).lineLimit(1)
+                    Text(bot.name).font(Theme.ui(13.5)).foregroundStyle(Theme.text).lineLimit(1)
                     if let m = bot.model { TagLabel(text: catalog.label(m)) }
                     if bot.autonomy == "autonomous" { TagLabel(text: "auto") }
                 }
                 HStack(spacing: 6) {
                     StatusDot(color: color, pulsing: pulse)
-                    Text(st).font(.system(size: 11.5)).foregroundStyle(Theme.muted2).lineLimit(1)
+                    Text(st).font(Theme.ui(11.5)).foregroundStyle(Theme.muted2).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
@@ -147,9 +147,9 @@ struct GroupRow: View {
                 ForEach(Array(group.members.prefix(4).enumerated()), id: \.offset) { _, n in Tile(name: n, size: 13, radius: 3, font: 5.5) }
             }.frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 1) {
-                Text(group.name).font(.system(size: 13.5)).foregroundStyle(Theme.text).lineLimit(1)
+                Text(group.name).font(Theme.ui(13.5)).foregroundStyle(Theme.text).lineLimit(1)
                 Text(group.last?.isEmpty == false ? group.last! : group.members.joined(separator: ", "))
-                    .font(.system(size: 11.5)).foregroundStyle(Theme.muted2).lineLimit(1)
+                    .font(Theme.ui(11.5)).foregroundStyle(Theme.muted2).lineLimit(1)
             }
             Spacer(minLength: 0)
             if group.pending > 0 { CountBadge(n: group.pending) } else if group.busy { StatusDot(color: Theme.green, pulsing: true) }
