@@ -17,7 +17,17 @@ enum Theme {
     static let muted = Color(hex: 0xa19d97), muted2 = Color(hex: 0x8e8a84), dim = Color(hex: 0x75716b), dim2 = Color(hex: 0x5d5a55)
     static let green = Color(hex: 0x6fd39a), amber = Color(hex: 0xebbd6c), red = Color(hex: 0xef7d6c)
 
-    static func mono(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight, design: .monospaced) }
+    /// Sizes in the views are the web design's px values; this maps them to the platform. iPhone body
+    /// text is 17pt (vs the design's ~15px), and it follows the user's Dynamic Type setting.
+    static var scale: CGFloat {
+        #if os(iOS)
+        return 1.15 * UIFontMetrics.default.scaledValue(for: 100) / 100
+        #else
+        return 1.1
+        #endif
+    }
+    static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size * scale, weight: weight) }
+    static func mono(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size * scale, weight: weight, design: .monospaced) }
 
     static func statusColor(_ status: String) -> Color {
         switch status {
@@ -54,9 +64,9 @@ struct Tile: View {
 
     var body: some View {
         let h = Tile.hue(name) / 360
-        RoundedRectangle(cornerRadius: radius, style: .continuous)
+        RoundedRectangle(cornerRadius: radius * Theme.scale, style: .continuous)
             .fill(Color(hue: h, saturation: 0.32, brightness: 0.30))
-            .frame(width: size, height: size)
+            .frame(width: size * Theme.scale, height: size * Theme.scale)
             .overlay(Text(Tile.monogram(name)).font(Theme.mono(font, .medium))
                 .foregroundStyle(Color(hue: h, saturation: 0.30, brightness: 0.93)))
             .accessibilityLabel(name)
@@ -69,7 +79,7 @@ struct StatusDot: View {
     var size: CGFloat = 6
     @State private var dim = false
     var body: some View {
-        Circle().fill(color).frame(width: size, height: size)
+        Circle().fill(color).frame(width: size * Theme.scale, height: size * Theme.scale)
             .opacity(pulsing && dim ? 0.35 : 1)
             .onAppear { if pulsing { withAnimation(.easeInOut(duration: 0.65).repeatForever()) { dim = true } } }
     }
@@ -80,6 +90,7 @@ struct TagLabel: View {
     var body: some View {
         Text(text).font(Theme.mono(9.5, .medium)).padding(.horizontal, 5).padding(.vertical, 1)
             .background(Theme.s5, in: RoundedRectangle(cornerRadius: 4)).foregroundStyle(Theme.muted)
+            .fixedSize()
     }
 }
 

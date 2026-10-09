@@ -179,7 +179,7 @@ struct ConnectView: View {
                 .macMinSize(width: 440, height: 360)
         } else {
             VStack(spacing: 18) {
-                HStack(spacing: 10) { StatusDot(color: Theme.green, size: 8); Text("Open Bot").font(.system(size: 22, weight: .bold)) }
+                HStack(spacing: 10) { StatusDot(color: Theme.green, size: 8); Text("Open Bot").font(Theme.ui(22, .bold)) }
                     .padding(.top, 40)
                 form.frame(maxWidth: 520)
             }
