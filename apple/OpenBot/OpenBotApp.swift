@@ -41,7 +41,12 @@ struct OpenBotApp: App {
         MenuBarExtra {
             MenuBarContent().environment(model).environment(server)
         } label: {
-            Image(systemName: model.needsYouCount > 0 ? "exclamationmark.bubble.fill" : "bubble.left.and.bubble.right")
+            // The mark normally; a filled alert glyph when something is waiting on you.
+            if model.needsYouCount > 0 {
+                Image(systemName: "exclamationmark.bubble.fill")
+            } else {
+                Image("MenuBarMark")
+            }
         }
         .menuBarExtraStyle(.window)
 
