@@ -988,8 +988,15 @@ async function toggleMacControl(b) {
     }
   } catch (e) { sys(e.message, true); }
 }
+const browserChecked = {};  // bot id -> last time we asked whether it has a browser open
 function maybeShowBrowser(ev, botId) {
-  if (ev.type === "tool_start" && /(^|__)browser_/.test(ev.name || "") && !br.dismissed && br.botId !== botId) openBrowser(botId);
+  if (ev.type !== "tool_start" || br.dismissed || br.botId === botId) return;
+  if (/(^|__)browser_/.test(ev.name || "")) return openBrowser(botId);
+  // A bot may drive a Chrome it started itself from the shell; look for one now and then.
+  if (ev.name === "bash" && Date.now() - (browserChecked[botId] || 0) > 10000) {
+    browserChecked[botId] = Date.now();
+    api(`/api/bots/${botId}/browser`).then((r) => { if (r.running && !br.dismissed && br.botId !== botId) openBrowser(botId); }).catch(() => {});
+  }
 }
 function renderBrowser(full = false) {
   const bot = side.bots.find((b) => b.id === br.botId);

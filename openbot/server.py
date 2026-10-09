@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from . import config, tls, tools
-from .browser_host import host as browser_host, screencast
+from .browser_host import find_own_chrome, host as browser_host, screencast
 from .connectors import PRESETS, SECRET_PLACEHOLDER, manager as connectors
 from .vault import SecretError, normalize_domain, vault
 from .agent import Agent
@@ -405,8 +405,10 @@ def bot_screen(bot_id: str):
 
 # ---- live browser view ------------------------------------------------------------
 def _bot_browser(bot_id: str) -> str | None:
-    """The DevTools endpoint of the bot's headless Chrome, if it's running."""
-    return browser_host.endpoint(config.DATA_DIR / "bots" / bot_id / "browser")
+    """The DevTools endpoint of the bot's browser, if one is running: the headless Chrome Open Bot
+    started for its Browser connector, else a Chrome the bot started itself in its own folder."""
+    bot_dir = config.DATA_DIR / "bots" / bot_id
+    return browser_host.endpoint(bot_dir / "browser") or find_own_chrome(bot_dir)
 
 
 @app.get("/api/bots/{bot_id}/browser")
