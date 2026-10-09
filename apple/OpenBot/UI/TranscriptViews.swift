@@ -1,13 +1,14 @@
 import SwiftUI
 
 struct UserBubble: View {
+    @Environment(AppModel.self) private var model
     let text: String
     let at: String?
     var queued = false
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
             Text("YOU · \(queued ? "QUEUED" : Clock.short(at))").font(Theme.mono(10.5)).foregroundStyle(Theme.dim2)
-            Text(text).font(Theme.ui(15)).foregroundStyle(Theme.text).textSelection(.enabled)
+            Text(highlightMentions(AttributedString(text), bots: model.sidebar.bots)).font(Theme.ui(15)).foregroundStyle(Theme.text).textSelection(.enabled)
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(Theme.s5, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.05)))
@@ -31,6 +32,7 @@ struct ReplyHeader: View {
 }
 
 struct PeerView: View {
+    @Environment(AppModel.self) private var model
     let from: String
     let to: String
     let text: String
@@ -38,7 +40,7 @@ struct PeerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ReplyHeader(name: from, trailing: "to \(to) · \(Clock.short(at))")
-            Text(markdown(text)).font(Theme.ui(14.5)).foregroundStyle(Theme.text2).textSelection(.enabled)
+            Text(highlightMentions(markdown(text), bots: model.sidebar.bots)).font(Theme.ui(14.5)).foregroundStyle(Theme.text2).textSelection(.enabled)
                 .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.s2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.line2))
@@ -58,6 +60,7 @@ struct DividerRow<Label: View>: View {
 }
 
 struct ReplyView: View {
+    @Environment(AppModel.self) private var model
     let reply: Reply
     let name: String
     var running = false
@@ -93,7 +96,7 @@ struct ReplyView: View {
                     .overlay(Capsule().stroke(Theme.line2))
             }
             if !reply.texts.isEmpty {
-                Text(markdown(reply.texts.joined(separator: "\n\n"))).font(Theme.ui(15.5)).lineSpacing(3)
+                Text(highlightMentions(markdown(reply.texts.joined(separator: "\n\n")), bots: model.sidebar.bots)).font(Theme.ui(15.5)).lineSpacing(3)
                     .foregroundStyle(Theme.text2).textSelection(.enabled)
             }
         }
@@ -146,6 +149,7 @@ struct ReplyView: View {
 }
 
 struct LiveReplyView: View {
+    @Environment(AppModel.self) private var model
     let live: LiveState
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -161,7 +165,7 @@ struct LiveReplyView: View {
             ForEach(Array(live.tools.enumerated()), id: \.offset) { _, t in
                 Text("⚙ \(t)…").font(Theme.mono(12)).foregroundStyle(Theme.muted2)
             }
-            if !live.text.isEmpty { Text(markdown(live.text)).font(Theme.ui(15.5)).foregroundStyle(Theme.text2) }
+            if !live.text.isEmpty { Text(highlightMentions(markdown(live.text), bots: model.sidebar.bots)).font(Theme.ui(15.5)).foregroundStyle(Theme.text2) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
