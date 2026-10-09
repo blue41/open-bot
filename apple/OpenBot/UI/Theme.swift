@@ -104,6 +104,42 @@ func markdown(_ s: String) -> AttributedString {
     (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
 }
 
+/// @mentions as chips in the color of the bot's tile (like the web UI's `highlightMentions`).
+/// Skips inline code; longest names win, so "@Ann Lee" isn't cut short by "@Ann".
+func highlightMentions(_ text: AttributedString, bots: [Bot]) -> AttributedString {
+    guard !bots.isEmpty, text.characters.contains("@") else { return text }
+    let allWords = ["everyone", "all"]
+    let names = (bots.map(\.name) + allWords).sorted { $0.count > $1.count }
+    var out = text
+    var taken: [Range<AttributedString.Index>] = []
+    for name in names {
+        var from = out.startIndex
+        while from < out.endIndex, let r = out[from...].range(of: "@" + name, options: .caseInsensitive) {
+            from = r.upperBound
+            if r.upperBound < out.endIndex {
+                let next = out.characters[r.upperBound]
+                if next.isLetter || next.isNumber || next == "_" || next == "-" { continue }
+            }
+            if taken.contains(where: { $0.overlaps(r) }) { continue }
+            if out[r].runs.contains(where: { $0.inlinePresentationIntent?.contains(.code) == true }) { continue }
+            taken.append(r)
+            if allWords.contains(name) {
+                out[r].foregroundColor = Theme.amber
+                out[r].backgroundColor = Theme.amber.opacity(0.14)
+            } else {
+                let bot = bots.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+                let h = Tile.hue(bot?.name ?? name) / 360
+                out[r].foregroundColor = Color(hue: h, saturation: 0.30, brightness: 0.93)
+                out[r].backgroundColor = Color(hue: h, saturation: 0.32, brightness: 0.30)
+            }
+            for run in out[r].runs {
+                out[run.range].inlinePresentationIntent = (run.inlinePresentationIntent ?? []).union(.stronglyEmphasized)
+            }
+        }
+    }
+    return out
+}
+
 extension View {
     /// Minimum size for sheets and windows on the Mac. iPhone sheets size to the screen.
     @ViewBuilder func macMinSize(width: CGFloat, height: CGFloat) -> some View {

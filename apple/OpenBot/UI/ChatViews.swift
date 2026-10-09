@@ -282,7 +282,7 @@ struct Composer<Chips: View>: View {
 
     private func mentionPop(_ matches: [Candidate]) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(model.members.isEmpty || model.group == nil ? "MENTION A TEAMMATE" : "MENTION IN THIS GROUP")
+            Text({ if case .group = model.selection { return "MENTION IN THIS GROUP" } else { return "MENTION A TEAMMATE" } }())
                 .font(Theme.mono(10)).foregroundStyle(Theme.dim2).padding(.horizontal, 8).padding(.top, 2)
             ForEach(Array(matches.prefix(6).enumerated()), id: \.element) { k, c in
                 Button { choose(c) } label: {
