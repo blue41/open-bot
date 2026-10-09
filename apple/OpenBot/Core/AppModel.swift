@@ -87,7 +87,7 @@ final class AppModel {
         defer { connecting = false }
         let c = APIClient(base: url, token: token)
         do {
-            health = try await c.call("GET", "/api/health")
+            health = try await c.call("GET", "/api/health", timeout: 10)  // fail fast, don't spin for a minute
             catalog = try await c.call("GET", "/api/models")
             client = c
             connected = true
@@ -100,7 +100,23 @@ final class AppModel {
             await openSelection()  // iPhone opens on the bot list
         } catch {
             connected = false; client = nil
-            connectionError = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            connectionError = Self.explain(error, host: host)
+        }
+    }
+
+    /// Turn "the request timed out" into what to actually check.
+    static func explain(_ error: Error, host: String) -> String {
+        if let api = error as? APIError { return api.errorDescription ?? "\(api)" }
+        let code = (error as? URLError)?.code
+        switch code {
+        case .timedOut?, .cannotConnectToHost?, .networkConnectionLost?, .notConnectedToInternet?, .cannotFindHost?:
+            #if os(iOS)
+            return "Couldn't reach \(host). Check: the iPhone is on the same Wi-Fi as the Mac; Settings → Open Bot → Local Network is on; and \"Allow iPhone on this Wi-Fi\" is on in the Mac's menu bar."
+            #else
+            return "Couldn't reach \(host). Is the Open Bot server running?"
+            #endif
+        default:
+            return error.localizedDescription
         }
     }
 
