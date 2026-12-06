@@ -77,7 +77,7 @@ final class AppModel {
     func connect() async {
         let trimmed = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed), url.scheme == "http" || url.scheme == "https", let host = url.host else {
-            connectionError = "Enter the server address, e.g. https://192.168.4.40:8743"; connected = false; return
+            connectionError = "Enter the server address, e.g. https://192.168.1.20:8743"; connected = false; return
         }
         if url.scheme == "http" && !["127.0.0.1", "localhost", "::1"].contains(host) {
             connectionError = "Use the https:// address from your Mac's Pair iPhone window. Off the Mac, the connection must be encrypted."

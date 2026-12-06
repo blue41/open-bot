@@ -146,7 +146,7 @@ struct ConnectView: View {
         @Bindable var model = model
         let form = Form {
             Section {
-                TextField("https://192.168.4.40:8743", text: $model.serverURL)
+                TextField("https://192.168.1.20:8743", text: $model.serverURL)
                     .autocorrectionDisabled()
                     #if os(iOS)
                     .textInputAutocapitalization(.never).keyboardType(.URL)

@@ -232,7 +232,7 @@ def test_pairing_and_generated_token(client, tmp_path, monkeypatch):
 def test_is_loopback():
     for h in ["127.0.0.1", "::1", "localhost", "::ffff:127.0.0.1", "127.0.0.2"]:
         assert config.is_loopback(h), h
-    for h in ["192.168.4.40", "10.0.0.5", "testclient", "", None, "::ffff:192.168.1.1"]:
+    for h in ["192.168.1.20", "10.0.0.5", "testclient", "", None, "::ffff:192.168.1.1"]:
         assert not config.is_loopback(h), h
 
 

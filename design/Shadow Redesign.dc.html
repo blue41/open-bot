@@ -203,7 +203,7 @@
     <div style="display:flex;align-items:center;gap:10px;padding:18px 18px 14px">
       <div style="width:22px;height:22px;border-radius:6px;background:#ecebe8"></div>
       <span style="font-weight:700;font-size:15px;letter-spacing:-.01em">Shadow</span>
-      <span style="margin-left:auto;font:500 10.5px 'JetBrains Mono',monospace;color:#75716b">Ian</span>
+      <span style="margin-left:auto;font:500 10.5px 'JetBrains Mono',monospace;color:#75716b">You</span>
     </div>
     <div style="margin:0 12px 14px;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:#1c1b19;border:1px solid rgba(255,255,255,.06);font-size:13px;color:#75716b">
       <span>Search or jump to…</span><span style="margin-left:auto;font:500 10.5px 'JetBrains Mono',monospace">⌘K</span>
@@ -257,7 +257,7 @@
         </div>
         <div style="display:flex;flex-direction:column;gap:12px">
           <div style="display:flex;align-items:center;gap:8px"><div style="width:18px;height:18px;border-radius:5px;display:grid;place-items:center;font:500 9px 'JetBrains Mono',monospace;background:oklch(0.32 0.04 250);color:oklch(0.86 0.08 250)">CM</div><span style="font-size:13px;font-weight:600">Commander</span><span style="font:400 10.5px 'JetBrains Mono',monospace;color:#75716b">8:37 PM</span></div>
-          <p style="margin:0;font-size:15.5px;line-height:1.62;color:#d9d7d3;text-wrap:pretty">They're barely moving. AC212 went up about $6. Adding AC152 home on Tue Nov 10, the cheapest Calgary route works out to <strong style="color:#ecebe8">$413 Basic</strong>.</p>
+          <p style="margin:0;font-size:15.5px;line-height:1.62;color:#d9d7d3;text-wrap:pretty">They're barely moving. XY212 went up about $6. Adding XY152 home on Tue Nov 10, the cheapest Calgary route works out to <strong style="color:#ecebe8">$413 Basic</strong>.</p>
           <div style="border:1px solid rgba(255,255,255,.08);border-radius:10px;overflow:hidden;background:#1a1918">
             <div style="display:grid;grid-template-columns:1.1fr 1.4fr .8fr .8fr;padding:9px 14px;font:500 10.5px 'JetBrains Mono',monospace;letter-spacing:.05em;color:#75716b;border-bottom:1px solid rgba(255,255,255,.06)"><span>FLIGHT</span><span>WHEN</span><span>BASIC</span><span>CHANGE</span></div>
             <sc-for list="{{ fares }}" as="f" hint-placeholder-count="3">
@@ -266,11 +266,11 @@
               </div>
             </sc-for>
             <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:#1e1d1b">
-              <span style="font-size:13px;color:#a19d97">AC212 + AC152 round trip</span><span style="margin-left:auto;font-weight:600">$413</span>
+              <span style="font-size:13px;color:#a19d97">XY212 + XY152 round trip</span><span style="margin-left:auto;font-weight:600">$413</span>
               <div style="padding:5px 10px;border-radius:6px;background:#ecebe8;color:#141312;font-size:12.5px;font-weight:600;cursor:pointer">Hold this</div>
             </div>
           </div>
-          <p style="margin:0;font-size:15.5px;line-height:1.62;color:#d9d7d3;text-wrap:pretty">Your backup AC112 is out. Cheap fares sold out and Standard went from $269 to $459. You have until <strong style="color:#ecebe8">Friday night (Oct 9)</strong> to choose between Calgary and flying straight home.</p>
+          <p style="margin:0;font-size:15.5px;line-height:1.62;color:#d9d7d3;text-wrap:pretty">Your backup XY112 is out. Cheap fares sold out and Standard went from $269 to $459. You have until <strong style="color:#ecebe8">Friday night (Oct 9)</strong> to choose between Calgary and flying straight home.</p>
         </div>
       </div>
     </div>
@@ -346,7 +346,7 @@
         <sc-if value="{{ needsOpen }}" hint-placeholder-val="{{ true }}">
           <div style="padding:20px 22px;border-radius:12px;background:#1d1c1a;border:1px solid oklch(0.45 0.08 75);display:flex;flex-direction:column;gap:14px">
             <div style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#a19d97"><span style="color:#d9d7d3;font-weight:600">Travel Desk Agent</span><span>· Vancouver → Calgary</span><span style="margin-left:auto;color:oklch(0.85 0.1 75)">Due Fri Oct 9</span></div>
-            <p style="margin:0;font-size:19px;line-height:1.4;letter-spacing:-.01em;color:#ecebe8;text-wrap:pretty">Calgary detour for $413, or fly straight home? Your backup AC112 is gone, now $459.</p>
+            <p style="margin:0;font-size:19px;line-height:1.4;letter-spacing:-.01em;color:#ecebe8;text-wrap:pretty">Calgary detour for $413, or fly straight home? Your backup XY112 is gone, now $459.</p>
             <div style="display:flex;gap:8px">
               <div onClick="{{ resolveCalgary }}" style="padding:8px 14px;border-radius:8px;background:#ecebe8;color:#141312;font-size:13px;font-weight:600;cursor:pointer">Hold Calgary · $413</div>
               <div onClick="{{ resolveHome }}" style="padding:8px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.14);font-size:13px;cursor:pointer">Straight home</div>
@@ -374,7 +374,7 @@
         <span style="font-size:14px;font-weight:600">Commander</span><span style="font-size:12px;color:#75716b">· Dinner tonight</span><span style="margin-left:auto;color:#75716b;font-size:16px;cursor:pointer">×</span>
       </div>
       <div style="flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:16px">
-        <div style="align-self:flex-end;max-width:80%;font-size:14px;line-height:1.5;color:#ecebe8;padding:9px 13px;border-radius:12px 12px 3px 12px;background:#2a2825">Any around Mississauga or Oakville?</div>
+        <div style="align-self:flex-end;max-width:80%;font-size:14px;line-height:1.5;color:#ecebe8;padding:9px 13px;border-radius:12px 12px 3px 12px;background:#2a2825">Any around Lakeside or Riverton?</div>
         <div style="font-size:14px;line-height:1.6;color:#d9d7d3;text-wrap:pretty">No real yakitori counter nearby. Two come closest:</div>
         <sc-for list="{{ places }}" as="p" hint-placeholder-count="2">
           <div style="display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.08)">
@@ -451,7 +451,7 @@ class Component extends DCLogic {
     const G = 'oklch(0.8 0.13 155)', Y = 'oklch(0.82 0.12 75)', I = '#75716b';
     const bots = [
       { id: 'commander', name: 'Commander', mono: 'CM', main: true, role: 'Chief of staff: takes requests from you, does general work, and delegates to specialists when one fits better.', status: 'Working', statusColor: G, last: 'Opened World of Warcraft in your browser', ...H(250) },
-      { id: 'travel', name: 'Travel Desk Agent', mono: 'TD', role: 'Searches, books and watches flights and hotels.', status: 'Watching 3 fares', statusColor: G, last: 'AC212 up $6 to $205', ...H(75) },
+      { id: 'travel', name: 'Travel Desk Agent', mono: 'TD', role: 'Searches, books and watches flights and hotels.', status: 'Watching 3 fares', statusColor: G, last: 'XY212 up $6 to $205', ...H(75) },
       { id: 'finance', name: 'Chef Financial Officer', mono: 'FO', role: 'Tracks spending and flags anything unusual.', status: 'Waiting on you', statusColor: Y, last: 'Needs access to your card statements', ...H(25) },
       { id: 'concierge', name: 'Concierge', mono: 'CO', role: 'Finds restaurants, reservations and things to do.', status: 'Idle', statusColor: I, last: 'Found four places for tonight', ...H(195) },
       { id: 'stoink', name: 'Stoink Monitoring Agent', mono: 'ST', role: 'Runs scheduled portfolio checks.', status: '6 routines', statusColor: G, last: 'All six routines are now saved', ...H(140) },
@@ -465,22 +465,22 @@ class Component extends DCLogic {
       commander: [
         { kind: 'earlier', items: [{ title: 'Quick smoke test: list workspace, create a file', time: 'Oct 6' }, { title: 'What is the weather like', time: 'Oct 6' }] },
         { kind: 'user', text: 'open a browser to navigate to world of warcraft forever', time: '11:40 PM' },
-        { kind: 'bot', key: 'c1', who: 'commander', time: '11:41 PM', thinking: "Checking memory first. There's no browser tool, so I'll use macOS `open` to launch the default browser. Not sure of the exact URL for \"Forever\".", steps: [{ tool: 'memory', arg: 'view /memories', res: '2 files', t: '11:40:12' }, { tool: 'bash', arg: 'cat /memories/user_profile.md; uname -a', res: 'Darwin · Oakville, ON', t: '11:40:14' }, { tool: 'bash', arg: 'open "https://worldofwarcraft.blizzard.com"', res: 'exit 0', t: '11:40:19' }], text: "Opened World of Warcraft in your default browser. I couldn't find a site called \"Forever\". If you meant a private server or a specific page, send the link and I'll open that instead." },
+        { kind: 'bot', key: 'c1', who: 'commander', time: '11:41 PM', thinking: "Checking memory first. There's no browser tool, so I'll use macOS `open` to launch the default browser. Not sure of the exact URL for \"Forever\".", steps: [{ tool: 'memory', arg: 'view /memories', res: '2 files', t: '11:40:12' }, { tool: 'bash', arg: 'cat /memories/user_profile.md; uname -a', res: 'Darwin · Riverton', t: '11:40:14' }, { tool: 'bash', arg: 'open "https://worldofwarcraft.blizzard.com"', res: 'exit 0', t: '11:40:19' }], text: "Opened World of Warcraft in your default browser. I couldn't find a site called \"Forever\". If you meant a private server or a specific page, send the link and I'll open that instead." },
       ],
       travel: [
         { kind: 'user', text: 'How are the Vancouver to Calgary flights?', time: '8:34 PM' },
-        { kind: 'bot', key: 't1', who: 'travel', time: '8:37 PM', steps: [{ tool: 'flights', arg: 'search YVR→YYC Sun Nov 8', res: '14 fares', t: '8:35:02' }, { tool: 'flights', arg: 'search YYC→YYZ Tue Nov 10', res: '9 fares', t: '8:35:40' }], text: "They're barely moving. AC212 (12:30 PM, Sun Nov 8) went up about $6, so Basic is $205. AC214 (2:00 PM) is unchanged at $227. Add AC152 home on Tue Nov 10 and the cheapest Calgary route is $413 Basic." },
+        { kind: 'bot', key: 't1', who: 'travel', time: '8:37 PM', steps: [{ tool: 'flights', arg: 'search YVR→YYC Sun Nov 8', res: '14 fares', t: '8:35:02' }, { tool: 'flights', arg: 'search YYC→YYZ Tue Nov 10', res: '9 fares', t: '8:35:40' }], text: "They're barely moving. XY212 (12:30 PM, Sun Nov 8) went up about $6, so Basic is $205. XY214 (2:00 PM) is unchanged at $227. Add XY152 home on Tue Nov 10 and the cheapest Calgary route is $413 Basic." },
       ],
       finance: [{ kind: 'bot', key: 'f1', who: 'finance', time: 'Mon', text: 'Where does your spending go? Connect a card account and I will categorize the last 90 days.' }],
       concierge: [
-        { kind: 'user', text: 'Any around Mississauga or Oakville', time: '7:31 PM' },
-        { kind: 'bot', key: 'o1', who: 'concierge', time: '7:32 PM', steps: [{ tool: 'web', arg: 'search "yakitori Mississauga Oakville"', res: '11 results', t: '7:31:20' }], text: 'No real yakitori counter in Mississauga or Oakville. Tokasu Ramen Laksa Bar (20–25 min) lists made-to-order yakitori and is open until 10. Mye Japanese (10–15 min) has sushi bar seats tonight. For proper skewers, Guu, Zakkushi or Torishi downtown are your best bets.' },
+        { kind: 'user', text: 'Any around Lakeside or Riverton', time: '7:31 PM' },
+        { kind: 'bot', key: 'o1', who: 'concierge', time: '7:32 PM', steps: [{ tool: 'web', arg: 'search "yakitori Lakeside Riverton"', res: '11 results', t: '7:31:20' }], text: 'No real yakitori counter in Lakeside or Riverton. Hanabi Ramen Bar (20–25 min) lists made-to-order yakitori and is open until 10. Kumo Japanese (10–15 min) has sushi bar seats tonight. For proper skewers, Guu, Zakkushi or Torishi downtown are your best bets.' },
       ],
       stoink: [{ kind: 'bot', key: 's1', who: 'stoink', time: '9:02 AM', text: 'All six routines are now saved. The next run is tomorrow at market open.' }],
       'g-trip': [
         { kind: 'user', text: 'Is the Calgary detour still worth it?', time: '8:34 PM' },
         { kind: 'handoff', text: 'Commander asked Travel Desk Agent to recheck fares' },
-        { kind: 'bot', key: 'g1', who: 'travel', time: '8:36 PM', steps: [{ tool: 'flights', arg: 'search YVR→YYC Sun Nov 8', res: '14 fares', t: '8:35:02' }], text: 'Cheapest Calgary route is AC212 + AC152 at $413 Basic. Your backup AC112 is out: Standard went from $269 to $459.' },
+        { kind: 'bot', key: 'g1', who: 'travel', time: '8:36 PM', steps: [{ tool: 'flights', arg: 'search YVR→YYC Sun Nov 8', res: '14 fares', t: '8:35:02' }], text: 'Cheapest Calgary route is XY212 + XY152 at $413 Basic. Your backup XY112 is out: Standard went from $269 to $459.' },
         { kind: 'bot', key: 'g2', who: 'commander', time: '8:37 PM', text: 'To keep the promo price, decide by Friday night (Oct 9). I set a reminder for Friday at 6 PM.' },
       ],
       'g-hawaii': [{ kind: 'bot', key: 'h1', who: 'concierge', time: 'Tue', text: 'Happy to take both through to booking once Travel Desk confirms the flights.' }],
@@ -552,15 +552,15 @@ class Component extends DCLogic {
     const res = this.state.resolved;
     const cards = {
       running: [
-        { agent: 'Travel Desk Agent', ...hue(75), mono: 'TD', time: 'daily 8:30', title: 'Watching YVR → YYC fares', sub: 'AC212 $205 (+$6) · AC214 $227 flat', border: 'rgba(255,255,255,.06)', body: "AC212 (12:30 PM, Sun Nov 8) went up about $6, so Basic is $205. AC214 (2:00 PM) is unchanged at $227. With AC152 home on Tue Nov 10, the cheapest Calgary route is $413 Basic." },
+        { agent: 'Travel Desk Agent', ...hue(75), mono: 'TD', time: 'daily 8:30', title: 'Watching YVR → YYC fares', sub: 'XY212 $205 (+$6) · XY214 $227 flat', border: 'rgba(255,255,255,.06)', body: "XY212 (12:30 PM, Sun Nov 8) went up about $6, so Basic is $205. XY214 (2:00 PM) is unchanged at $227. With XY152 home on Tue Nov 10, the cheapest Calgary route is $413 Basic." },
         { agent: 'Stoink Monitoring', ...hue(140), mono: 'ST', time: '6 routines', title: 'Portfolio monitors running', sub: 'All six routines saved and scheduled', border: 'rgba(255,255,255,.06)', body: 'All six routines are now saved. The next run is tomorrow at market open.' },
       ],
       waiting: [
-        { agent: 'Travel Desk Agent', ...hue(75), mono: 'TD', time: 'due Fri', title: 'Calgary detour or straight home?', sub: 'Backup AC112 gone: Standard $269 → $459', border: 'oklch(0.45 0.08 75)', body: "AC112's cheap fares sold out and Standard went from $269 to $459. AC114, the 1:30 PM you want, hasn't moved. To get the promo price, decide between Calgary and flying straight home by Friday night (Oct 9)." },
+        { agent: 'Travel Desk Agent', ...hue(75), mono: 'TD', time: 'due Fri', title: 'Calgary detour or straight home?', sub: 'Backup XY112 gone: Standard $269 → $459', border: 'oklch(0.45 0.08 75)', body: "XY112's cheap fares sold out and Standard went from $269 to $459. XY114, the 1:30 PM you want, hasn't moved. To get the promo price, decide between Calgary and flying straight home by Friday night (Oct 9)." },
         { agent: 'Chef Financial Officer', ...hue(25), mono: 'FO', time: 'Mon', title: 'Where does your spending go?', sub: 'Needs access to your card statements', border: 'oklch(0.45 0.08 75)', body: 'To break down your spending, I need read access to your card statements. Connect an account and I will categorize the last 90 days.' },
       ],
       done: [
-        { agent: 'Concierge', ...hue(195), mono: 'CO', time: '7:32 PM', title: 'Found 4 dinner spots', sub: 'Tokasu Ramen, Mye Japanese, and 2 more', border: 'rgba(255,255,255,.06)', body: 'No real yakitori counter in Mississauga or Oakville. Tokasu Ramen Laksa Bar (20–25 min) lists made-to-order yakitori. Mye Japanese (10–15 min) has sushi bar seats tonight.' },
+        { agent: 'Concierge', ...hue(195), mono: 'CO', time: '7:32 PM', title: 'Found 4 dinner spots', sub: 'Hanabi Ramen, Kumo Japanese, and 2 more', border: 'rgba(255,255,255,.06)', body: 'No real yakitori counter in Lakeside or Riverton. Hanabi Ramen Bar (20–25 min) lists made-to-order yakitori. Kumo Japanese (10–15 min) has sushi bar seats tonight.' },
         { agent: 'Chef Gmail & Calendar', ...hue(300), mono: 'GC', time: '7:30 PM', title: 'Reminder added', sub: 'Call ahead re: wait time', border: 'rgba(255,255,255,.06)', body: "I've added a reminder to call ahead and ask how long the wait is." },
       ],
     };
@@ -570,30 +570,30 @@ class Component extends DCLogic {
       agents, threadsA,
       activeTitleA: threads[this.state.thread].title,
       fares: [
-        { code: 'AC212', when: 'Sun Nov 8 · 12:30 PM', price: '$205', delta: '+$6', deltaColor: 'oklch(0.78 0.13 30)' },
-        { code: 'AC214', when: 'Sun Nov 8 · 2:00 PM', price: '$227', delta: '—', deltaColor: '#75716b' },
-        { code: 'AC152', when: 'Tue Nov 10 · return', price: '$208', delta: 'new', deltaColor: 'oklch(0.8 0.13 155)' },
+        { code: 'XY212', when: 'Sun Nov 8 · 12:30 PM', price: '$205', delta: '+$6', deltaColor: 'oklch(0.78 0.13 30)' },
+        { code: 'XY214', when: 'Sun Nov 8 · 2:00 PM', price: '$227', delta: '—', deltaColor: '#75716b' },
+        { code: 'XY152', when: 'Tue Nov 10 · return', price: '$208', delta: 'new', deltaColor: 'oklch(0.8 0.13 155)' },
       ],
       watches: [
-        { label: 'AC212 · YVR → YYC', price: '$205', bars: bars([50, 52, 48, 55, 54, 57, 56, 58, 57, 60], 'oklch(0.78 0.13 30)') },
-        { label: 'AC214 · YVR → YYC', price: '$227', bars: bars([62, 62, 60, 64, 63, 63, 63, 63, 63, 63], '#a19d97') },
-        { label: 'AC112 · Standard', price: '$459', bars: bars([30, 32, 31, 34, 35, 40, 48, 60, 82, 95], 'oklch(0.78 0.13 30)') },
+        { label: 'XY212 · YVR → YYC', price: '$205', bars: bars([50, 52, 48, 55, 54, 57, 56, 58, 57, 60], 'oklch(0.78 0.13 30)') },
+        { label: 'XY214 · YVR → YYC', price: '$227', bars: bars([62, 62, 60, 64, 63, 63, 63, 63, 63, 63], '#a19d97') },
+        { label: 'XY112 · Standard', price: '$459', bars: bars([30, 32, 31, 34, 35, 40, 48, 60, 82, 95], 'oklch(0.78 0.13 30)') },
       ],
       briefHeadline: res ? 'You’re all caught up.' : 'One decision, three updates.',
       needsOpen: !res, needsDone: !!res,
-      resolvedText: res === 'calgary' ? 'Travel Desk is holding AC212 + AC152 at $413.' : 'Travel Desk will book AC114 straight home.',
+      resolvedText: res === 'calgary' ? 'Travel Desk is holding XY212 + XY152 at $413.' : 'Travel Desk will book XY114 straight home.',
       resolveCalgary: () => this.setState({ resolved: 'calgary' }),
       resolveHome: () => this.setState({ resolved: 'home' }),
       undoResolve: () => this.setState({ resolved: null }),
       feed: [
-        { time: '8:37 PM', agent: 'Travel Desk Agent', text: 'YVR → YYC fares barely moved. AC212 up $6 to $205.' },
-        { time: '7:32 PM', agent: 'Concierge', text: 'Found 4 dinner spots near Oakville. Mye Japanese has bar seats tonight.' },
+        { time: '8:37 PM', agent: 'Travel Desk Agent', text: 'YVR → YYC fares barely moved. XY212 up $6 to $205.' },
+        { time: '7:32 PM', agent: 'Concierge', text: 'Found 4 dinner spots near Riverton. Kumo Japanese has bar seats tonight.' },
         { time: '7:30 PM', agent: 'Chef Gmail & Calendar', text: 'Added a reminder to call ahead about the wait.' },
         { time: '9:02 AM', agent: 'Stoink Monitoring', text: 'All six routines are now saved.' },
       ],
       places: [
-        { name: 'Tokasu Ramen Laksa Bar', eta: '20–25 min', note: 'Queensway E, Mississauga. Made-to-order yakitori, open till 10.' },
-        { name: 'Mye Japanese Restaurant', eta: '10–15 min', note: 'North Oakville. Sushi bar seats tonight; skewers unconfirmed.' },
+        { name: 'Hanabi Ramen Bar', eta: '20–25 min', note: 'Queensway E, Lakeside. Made-to-order yakitori, open till 10.' },
+        { name: 'Kumo Japanese Restaurant', eta: '10–15 min', note: 'North Riverton. Sushi bar seats tonight; skewers unconfirmed.' },
       ],
       columns: [
         { name: 'WORKING', color: 'oklch(0.8 0.13 155)', count: '2', cards: wrap(cards.running) },
